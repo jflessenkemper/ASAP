@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1.00001,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#212121" />
+    <meta name="background-color" content="#212121" />
+    <title>ASAP</title>
+    <style>
+      html, body, #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #212121;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        touch-action: none;
+        overscroll-behavior: none;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      html::-webkit-scrollbar,
+      body::-webkit-scrollbar,
+      #root::-webkit-scrollbar {
+        display: none;
+      }
+      *:not(input):not(textarea):not([contenteditable="true"]) {
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      document.addEventListener('wheel', function(e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+      window.addEventListener('scroll', function() { window.scrollTo(0, 0); });
+    </script>
+  </body>
+</html>
