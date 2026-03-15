@@ -9,7 +9,7 @@ npx expo export --platform web
 
 echo "=== Installing server dependencies ==="
 cd server
-npm install
+npm install --include=dev
 
 echo "=== Building server ==="
 npm run build
