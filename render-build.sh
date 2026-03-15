@@ -45,7 +45,3 @@ else
 fi
 
 echo "=== Build complete ==="
-})().catch(e => { console.error(e); process.exit(1); });
-"
-
-echo "=== Build complete ==="
