@@ -1,9 +1,3 @@
-databases:
-  - name: asap-db
-    plan: free
-    databaseName: asap
-    user: asap
-
 services:
   - type: web
     name: asap
@@ -16,9 +10,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: asap-db
-          property: connectionString
+        sync: false
       - key: FRONTEND_URL
         sync: false
       - key: JWT_SECRET
@@ -28,4 +20,20 @@ services:
       - key: EXPO_PUBLIC_GOOGLE_CLIENT_ID
         sync: false
       - key: APPLE_SERVICE_ID
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: GCS_BUCKET_NAME
+        sync: false
+      - key: GCS_PROJECT_ID
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FUEL_API_KEY
+        sync: false
+      - key: FUEL_CONSUMPTION_L_PER_100KM
         sync: false
