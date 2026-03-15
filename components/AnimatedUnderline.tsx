@@ -11,13 +11,19 @@ export default function AnimatedUnderline({ width = '100%' }: AnimatedUnderlineP
   const animValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    // Respect prefers-reduced-motion
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const anim = Animated.loop(
       Animated.timing(animValue, {
         toValue: 1,
         duration: 2500,
         useNativeDriver: true,
       })
-    ).start();
+    );
+    anim.start();
+    return () => anim.stop();
   }, []);
 
   const translateX = animValue.interpolate({
@@ -26,7 +32,7 @@ export default function AnimatedUnderline({ width = '100%' }: AnimatedUnderlineP
   });
 
   return (
-    <View style={[styles.container, { width: width as any }]}>
+    <View style={[styles.container, { width: width as any }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Animated.View
         style={[
           styles.gradientWrapper,
@@ -34,7 +40,7 @@ export default function AnimatedUnderline({ width = '100%' }: AnimatedUnderlineP
         ]}
       >
         <LinearGradient
-          colors={['transparent', COLORS.accent, '#80DEEA', COLORS.accent, 'transparent']}
+          colors={['transparent', COLORS.accent, '#1a3a8a', COLORS.accent, 'transparent']}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={styles.gradient}

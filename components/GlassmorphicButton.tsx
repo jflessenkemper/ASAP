@@ -27,6 +27,28 @@ function GlassContent({ label }: { label: string }) {
         ]}
       >
         <Text style={styles.label}>{label}</Text>
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute' as const,
+            top: 0,
+            left: '-100%',
+            width: '50%',
+            height: '100%',
+            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent)',
+            animation: 'glass-shine 8s ease-in-out infinite',
+            pointerEvents: 'none' as const,
+          }}
+        />
+        <style>{`
+          @keyframes glass-shine {
+            0% { left: -100%; }
+            100% { left: 200%; }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            @keyframes glass-shine { 0%, 100% { left: -100%; } }
+          }
+        `}</style>
       </View>
     );
   }
@@ -43,7 +65,12 @@ export default function GlassmorphicButton({
   onPress,
 }: GlassmorphicButtonProps) {
   return (
-    <Pressable onPress={onPress} style={styles.pressable}>
+    <Pressable
+      onPress={onPress}
+      style={styles.pressable}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
       <View style={styles.borderWrap}>
         <GlassContent label={label} />
       </View>
@@ -54,6 +81,8 @@ export default function GlassmorphicButton({
 const styles = StyleSheet.create({
   pressable: {
     alignSelf: 'center',
+    minHeight: 48,
+    minWidth: 48,
   },
   borderWrap: {
     borderRadius: 10,

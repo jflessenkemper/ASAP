@@ -17,13 +17,19 @@ export default function AnimatedGradientBorder({
   const animValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    // Respect prefers-reduced-motion
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const anim = Animated.loop(
       Animated.timing(animValue, {
         toValue: 1,
         duration: 3000,
         useNativeDriver: true,
       })
-    ).start();
+    );
+    anim.start();
+    return () => anim.stop();
   }, []);
 
   // Translate a wide gradient across the border area to create a "shine" sweep
@@ -36,6 +42,9 @@ export default function AnimatedGradientBorder({
     <View style={[styles.outerContainer, { borderRadius }]}>
       {/* Animated gradient border — a wide gradient strip that sweeps across */}
       <Animated.View
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={[
           StyleSheet.absoluteFill,
           {
@@ -46,7 +55,7 @@ export default function AnimatedGradientBorder({
         ]}
       >
         <LinearGradient
-          colors={['transparent', COLORS.accent, '#80DEEA', COLORS.accent, 'transparent']}
+          colors={['transparent', COLORS.accent, '#1a3a8a', COLORS.accent, 'transparent']}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={{ width: 600, height: '100%' }}
@@ -54,6 +63,9 @@ export default function AnimatedGradientBorder({
       </Animated.View>
       {/* Static subtle border as fallback */}
       <View
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={[
           StyleSheet.absoluteFill,
           {

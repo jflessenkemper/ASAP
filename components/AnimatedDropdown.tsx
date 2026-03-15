@@ -61,6 +61,10 @@ export default function AnimatedDropdown({
         ref={dropdownRef}
         style={styles.trigger}
         onPress={handleToggle}
+        accessibilityRole="button"
+        accessibilityLabel={selectedItem?.label ?? placeholder}
+        accessibilityHint="Opens dropdown menu"
+        accessibilityState={{ expanded: open }}
       >
         <Text style={styles.triggerText} numberOfLines={1}>
           {selectedItem?.label ?? placeholder}
@@ -76,7 +80,7 @@ export default function AnimatedDropdown({
           animationType="fade"
           onRequestClose={() => setOpen(false)}
         >
-          <Pressable style={styles.overlay} onPress={() => setOpen(false)}>
+          <Pressable style={styles.overlay} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close dropdown">
             <View
               style={[
                 styles.dropdownList,
@@ -98,6 +102,9 @@ export default function AnimatedDropdown({
                       item.id === selectedId && styles.optionSelected,
                     ]}
                     onPress={() => handleSelect(item)}
+                    accessibilityRole="menuitem"
+                    accessibilityLabel={item.label}
+                    accessibilityState={{ selected: item.id === selectedId }}
                   >
                     <Text
                       style={[

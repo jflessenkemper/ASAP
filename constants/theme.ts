@@ -3,7 +3,7 @@ export const COLORS = {
   backgroundLight: '#2A2A2A',
   surface: '#363636',
   text: '#FFFFFF',
-  accent: '#00BCD4',
+  accent: '#012169',
 } as const;
 
 export const FONTS = {

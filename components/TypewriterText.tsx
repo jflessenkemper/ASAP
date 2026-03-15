@@ -21,6 +21,13 @@ export default function TypewriterText({
   const indexRef = useRef(0);
 
   useEffect(() => {
+    // Respect prefers-reduced-motion: show full text immediately
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setDisplayed(text);
+      onComplete?.();
+      return;
+    }
+
     const delayTimer = setTimeout(() => {
       const interval = setInterval(() => {
         indexRef.current += 1;
@@ -39,8 +46,11 @@ export default function TypewriterText({
   }, [text, delay, speed]);
 
   return (
-    <View style={styles.container}>
-      <Text style={[styles.text, { fontSize: 36 * scale, letterSpacing: 3 * scale }]}>
+    <View style={styles.container} accessibilityRole="text" aria-live="polite">
+      <Text
+        style={[styles.text, { fontSize: 36 * scale, letterSpacing: 3 * scale }]}
+        accessibilityLabel={text}
+      >
         {displayed}
       </Text>
     </View>

@@ -15,6 +15,11 @@ export default function FlagHeading({ onFadeComplete }: FlagHeadingProps) {
   useEffect(() => {
     onFadeComplete?.();
 
+    // Respect prefers-reduced-motion
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
     Animated.loop(
       Animated.sequence([
         Animated.timing(panAnim, {
@@ -32,7 +37,7 @@ export default function FlagHeading({ onFadeComplete }: FlagHeadingProps) {
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessibilityRole="header" accessibilityLabel="ASAP">
       <MaskedView
         maskElement={
           <Text style={styles.heading}>ASAP</Text>

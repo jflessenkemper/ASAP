@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 export default function AquaGradientBackground() {
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <View style={StyleSheet.absoluteFill} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <div className="aqua-gradient-bg" />
       <style>{`
         .aqua-gradient-bg {
@@ -17,6 +17,9 @@ export default function AquaGradientBackground() {
           0% { background-position: 50% 0%; }
           50% { background-position: 50% 100%; }
           100% { background-position: 50% 0%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .aqua-gradient-bg { animation: none; }
         }
       `}</style>
     </View>

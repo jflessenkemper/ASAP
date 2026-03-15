@@ -4,6 +4,7 @@ import { COLORS } from '../constants/theme';
 
 interface ThreeBackgroundProps {
   onReady?: () => void;
+  paused?: boolean;
 }
 
 export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
@@ -11,7 +12,7 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
     onReady?.();
   }, []);
 
-  return <View style={styles.container} />;
+  return <View style={styles.container} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 }
 
 const styles = StyleSheet.create({

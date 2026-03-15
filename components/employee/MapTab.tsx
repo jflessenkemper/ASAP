@@ -1,0 +1,230 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { COLORS, FONTS } from '../../constants/theme';
+import * as api from '../../services/api';
+
+const DARK_MAP_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#212121' }] },
+  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#757575' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#212121' }] },
+  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#757575' }] },
+  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#2a2a2a' }] },
+  { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#2c2c2c' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#212121' }] },
+  { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#3c3c3c' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#2f2f2f' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#000000' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3d3d3d' }] },
+];
+
+const STATUS_MARKER_COLORS: Record<string, string> = {
+  pending: '#FF9800',
+  assigned: '#2196F3',
+  in_progress: '#012169',
+};
+
+export default function MapTab() {
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<any>(null);
+  const markersRef = useRef<any[]>([]);
+  const [jobs, setJobs] = useState<api.Job[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadMap();
+    fetchJobs();
+    const interval = setInterval(fetchJobs, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (mapInstanceRef.current && jobs.length > 0) {
+      updateMarkers();
+    }
+  }, [jobs]);
+
+  const fetchJobs = async () => {
+    try {
+      const data = await api.getEmployeeJobs();
+      setJobs(data.filter(j => !['completed', 'cancelled'].includes(j.status)));
+    } catch {}
+  };
+
+  const loadMap = () => {
+    if (typeof window === 'undefined') return;
+
+    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
+    if (!apiKey) {
+      setError('Google Maps API key is not configured');
+      return;
+    }
+
+    // Check if already loaded
+    if ((window as any).google?.maps) {
+      initMap();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+    script.async = true;
+    script.onload = initMap;
+    script.onerror = () => setError('Failed to load Google Maps');
+    document.head.appendChild(script);
+  };
+
+  const initMap = () => {
+    if (!mapRef.current || !(window as any).google) return;
+
+    const google = (window as any).google;
+
+    // Try to get user location
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          createMap(google, pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {
+          // Default to Sydney, Australia
+          createMap(google, -33.8688, 151.2093);
+        }
+      );
+    } else {
+      createMap(google, -33.8688, 151.2093);
+    }
+  };
+
+  const createMap = (google: any, lat: number, lng: number) => {
+    if (!mapRef.current) return;
+
+    mapInstanceRef.current = new google.maps.Map(mapRef.current, {
+      center: { lat, lng },
+      zoom: 12,
+      styles: DARK_MAP_STYLE,
+      disableDefaultUI: true,
+      zoomControl: true,
+    });
+
+    updateMarkers();
+  };
+
+  const updateMarkers = () => {
+    const google = (window as any).google;
+    if (!google || !mapInstanceRef.current) return;
+
+    // Clear old markers
+    markersRef.current.forEach(m => m.setMap(null));
+    markersRef.current = [];
+
+    jobs.forEach(job => {
+      const lat = parseFloat(job.client_latitude as any);
+      const lng = parseFloat(job.client_longitude as any);
+      if (!lat || !lng) return;
+
+      const position = { lat, lng };
+      const color = STATUS_MARKER_COLORS[job.status] || '#666';
+
+      const marker = new google.maps.Marker({
+        position,
+        map: mapInstanceRef.current,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          fillColor: color,
+          fillOpacity: 1,
+          strokeColor: '#fff',
+          strokeWeight: 2,
+          scale: 10,
+        },
+        title: job.description?.slice(0, 50),
+      });
+
+      const distanceText = job.distance_km ? `${job.distance_km} km away` : '';
+      const fuelText = job.fuel_cost ? `⛽ $${Number(job.fuel_cost).toFixed(2)}` : '';
+      const diffText = job.difficulty_rating ? `Difficulty: ${job.difficulty_rating}/10` : '';
+      const destParam = `${lat},${lng}`;
+
+      // Escape HTML to prevent XSS
+      const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const safeName = esc(job.client_name || 'Client');
+      const safeDesc = esc((job.description || '').slice(0, 80));
+
+      const infoWindow = new google.maps.InfoWindow({
+        content: `
+          <div style="font-family: sans-serif; min-width: 200px;">
+            <strong>${safeName}</strong><br/>
+            <span style="color: #666;">${safeDesc}</span><br/>
+            ${distanceText ? `<small>${distanceText}</small><br/>` : ''}
+            ${diffText ? `<small>${diffText}</small><br/>` : ''}
+            ${fuelText ? `<small>${fuelText}</small><br/>` : ''}
+            <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destParam)}"
+               target="_blank" rel="noopener noreferrer"
+               style="color: #012169; text-decoration: none; font-weight: bold;">
+              Navigate →
+            </a>
+          </div>
+        `,
+      });
+
+      marker.addListener('click', () => {
+        infoWindow.open(mapInstanceRef.current, marker);
+      });
+
+      markersRef.current.push(marker);
+    });
+  };
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorText}>{error}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <div
+        ref={mapRef}
+        role="application"
+        aria-label="Job locations map"
+        style={{ width: '100%', height: '100%' }}
+      />
+      {jobs.length > 0 && (
+        <View style={styles.legend}>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: '#FF9800' }]} aria-hidden accessibilityElementsHidden />
+            <Text style={styles.legendText}>Pending</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: '#2196F3' }]} aria-hidden accessibilityElementsHidden />
+            <Text style={styles.legendText}>Assigned</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: '#012169' }]} aria-hidden accessibilityElementsHidden />
+            <Text style={styles.legendText}>In Progress</Text>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, position: 'relative' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { fontFamily: FONTS.regular, color: '#EF5350', fontSize: 16 },
+  legend: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(33,33,33,0.9)',
+    borderRadius: 8,
+    padding: 8,
+    gap: 12,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  legendText: { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.7)' },
+});

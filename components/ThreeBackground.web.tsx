@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as THREE from 'three';
 
@@ -93,16 +93,112 @@ const FRAGMENT_SHADER = `
   }
 `;
 
+// Australia overlay: same vertex displacement, but textured fragment
+const AUS_VERTEX_SHADER = `
+  uniform float uTime;
+  uniform vec2 uRippleOrigins[${MAX_RIPPLES}];
+  uniform float uRippleTimes[${MAX_RIPPLES}];
+  uniform int uRippleCount;
+  uniform vec3 uAusOffset; // world-space offset of the aus plane
+  varying vec2 vUv;
+
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec2 mod289v2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+  float snoise(vec2 v) {
+    const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+    vec2 i  = floor(v + dot(v, C.yy));
+    vec2 x0 = v - i + dot(i, C.xx);
+    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec4 x12 = x0.xyxy + C.xxzz;
+    x12.xy -= i1;
+    i = mod289v2(i);
+    vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+    m = m * m;
+    m = m * m;
+    vec3 x_ = 2.0 * fract(p * C.www) - 1.0;
+    vec3 h = abs(x_) - 0.5;
+    vec3 ox = floor(x_ + 0.5);
+    vec3 a0 = x_ - ox;
+    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+    vec3 g;
+    g.x = a0.x * x0.x + h.x * x0.y;
+    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+    return 130.0 * dot(m, g);
+  }
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+
+    // Compute world-space XY for ripple sampling
+    vec2 worldXY = pos.xy + uAusOffset.xy;
+
+    // Only ripple displacement — no ambient noise so it stays static when idle
+    float elevation = 0.0;
+
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      if (i >= uRippleCount) break;
+      float age = uTime - uRippleTimes[i];
+      if (age < 0.0 || age > 2.5) continue;
+      float dist = distance(worldXY, uRippleOrigins[i]);
+      float radius = age * 3.0;
+      float ringWidth = 1.2;
+      float ring = exp(-pow((dist - radius) / ringWidth, 2.0));
+      float fade = 1.0 - smoothstep(0.0, 2.5, age);
+      float wave = sin(dist * 4.0 - age * 8.0) * ring * fade * 0.12;
+      elevation += wave;
+    }
+
+    pos.z += elevation;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const AUS_FRAGMENT_SHADER = `
+  uniform sampler2D uMap;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    vec4 texColor = texture2D(uMap, vUv);
+    gl_FragColor = vec4(texColor.rgb, texColor.a * uOpacity);
+  }
+`;
+
 interface ThreeBackgroundProps {
   onReady?: () => void;
+  paused?: boolean;
 }
 
-export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
+export default function ThreeBackground({ onReady, paused = false }: ThreeBackgroundProps) {
   const containerRef = useRef<View>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const frameIdRef = useRef<number>(0);
+  const clockRef = useRef<THREE.Clock | null>(null);
+  const renderRef = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; uniforms: any } | null>(null);
+
+  // Track window size to force full re-init on resize
+  const [resizeKey, setResizeKey] = useState(0);
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout>;
+    const onResize = () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => setResizeKey(k => k + 1), 200);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   useEffect(() => {
     // Access the underlying DOM node from the RN Web View
@@ -134,12 +230,20 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
     }
     mountTarget.appendChild(canvas);
 
-    // Three.js setup
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-    });
+    // Three.js setup — wrapped in try-catch so the app still works without WebGL
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+      });
+    } catch {
+      // WebGL unavailable (context limit reached, no GPU, etc.)
+      canvas.remove();
+      onReadyRef.current?.();
+      return;
+    }
     renderer.setClearColor(0x212121);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -170,36 +274,50 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
 
-    // --- Australia SVG texture on plane ---
+    // --- Australia SVG as a displaced shader mesh ---
     let ausPlane: THREE.Mesh | null = null;
     let ausPlaneGeo: THREE.PlaneGeometry | null = null;
-    let ausPlaneMat: THREE.MeshBasicMaterial | null = null;
+    let ausPlaneMat: THREE.ShaderMaterial | null = null;
+    let ausTexture: THREE.CanvasTexture | null = null;
     let ausSvgAspect = 1;
 
     const MAX_IPAD_WIDTH = 1024;
 
+    // Shared uniforms for the australia overlay shader
+    const ausUniforms = {
+      uTime: uniforms.uTime,
+      uRippleOrigins: uniforms.uRippleOrigins,
+      uRippleTimes: uniforms.uRippleTimes,
+      uRippleCount: uniforms.uRippleCount,
+      uAusOffset: { value: new THREE.Vector3(0, 0, 0) },
+      uMap: { value: null as THREE.Texture | null },
+      uOpacity: { value: 0.3 },
+    };
+
     const updateAusPlaneSize = () => {
-      if (!ausPlane || !ausPlaneGeo) return;
-      // Calculate visible width at the plane's z position
-      const dist = camera.position.z - 1.5;
+      if (!ausPlane) return;
+      // Calculate visible width at the aus plane's z position
+      const ausZ = 1.5;
+      const dist = camera.position.z - ausZ;
       const vFov = (camera.fov * Math.PI) / 180;
       const visibleHeight = 2 * Math.tan(vFov / 2) * dist;
       const visibleWidth = visibleHeight * camera.aspect;
-      // Cap the effective width at largest iPhone width (430px)
       const viewportWidth = mountTarget.clientWidth;
       const widthScale = Math.min(viewportWidth, MAX_IPAD_WIDTH) / viewportWidth;
       const planeW = visibleWidth * 0.9 * widthScale;
       const planeH = planeW / ausSvgAspect;
+      const offsetY = -visibleHeight * 0.02;
       ausPlane.geometry.dispose();
-      ausPlane.geometry = new THREE.PlaneGeometry(planeW, planeH);
-      ausPlane.position.y = -visibleHeight * 0.02;
+      // Subdivide so the vertex shader displacement is smooth
+      ausPlane.geometry = new THREE.PlaneGeometry(planeW, planeH, 80, 80);
+      ausPlane.position.set(0, offsetY, ausZ);
+      ausUniforms.uAusOffset.value.set(0, offsetY, 0);
     };
 
     // Load the detailed SVG, recolor paths to grey, render to canvas, use as texture
     fetch('/australia.svg')
       .then(r => r.text())
       .then(svgText => {
-        // Replace all fill colors with a uniform grey
         const recolored = svgText
           .replace(/fill="[^"]*"/g, 'fill="#888888"')
           .replace(/stroke="[^"]*"/g, 'stroke="none"');
@@ -214,14 +332,17 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
           ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
           URL.revokeObjectURL(url);
 
-          const tex = new THREE.CanvasTexture(cvs);
-          tex.colorSpace = THREE.SRGBColorSpace;
+          ausTexture = new THREE.CanvasTexture(cvs);
+          ausTexture.colorSpace = THREE.SRGBColorSpace;
           ausSvgAspect = img.width / img.height;
-          ausPlaneGeo = new THREE.PlaneGeometry(1, 1);
-          ausPlaneMat = new THREE.MeshBasicMaterial({
-            map: tex,
+          ausUniforms.uMap.value = ausTexture;
+
+          ausPlaneGeo = new THREE.PlaneGeometry(1, 1, 80, 80);
+          ausPlaneMat = new THREE.ShaderMaterial({
+            vertexShader: AUS_VERTEX_SHADER,
+            fragmentShader: AUS_FRAGMENT_SHADER,
+            uniforms: ausUniforms,
             transparent: true,
-            opacity: 0.3,
             side: THREE.DoubleSide,
           });
           ausPlane = new THREE.Mesh(ausPlaneGeo, ausPlaneMat);
@@ -274,12 +395,14 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
     window.addEventListener('resize', resize);
 
     // Animation loop
-    let frameId: number;
     const clock = new THREE.Clock();
+    clockRef.current = clock;
+    renderRef.current = { renderer, scene, camera, uniforms };
 
     let firstFrame = true;
     const animate = () => {
-      frameId = requestAnimationFrame(animate);
+      frameIdRef.current = requestAnimationFrame(animate);
+      if (pausedRef.current && !firstFrame) return;
       uniforms.uTime.value = clock.getElapsedTime();
       renderer.render(scene, camera);
       if (firstFrame) {
@@ -291,13 +414,14 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
 
     // Cleanup function
     cleanupRef.current = () => {
-      cancelAnimationFrame(frameId);
+      cancelAnimationFrame(frameIdRef.current);
       window.removeEventListener('resize', resize);
       document.removeEventListener('pointerdown', onPointerDown);
       geometry.dispose();
       material.dispose();
       ausPlaneGeo?.dispose();
       ausPlaneMat?.dispose();
+      ausTexture?.dispose();
       renderer.dispose();
       if (canvas.parentNode) {
         canvas.parentNode.removeChild(canvas);
@@ -307,12 +431,15 @@ export default function ThreeBackground({ onReady }: ThreeBackgroundProps) {
     return () => {
       cleanupRef.current?.();
     };
-  }, []);
+  }, [resizeKey]);
 
   return (
     <View
       ref={containerRef}
       style={styles.container}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     />
   );
 }
