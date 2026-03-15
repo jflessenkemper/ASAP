@@ -1,4 +1,4 @@
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && window.location?.origin !== 'http://localhost:8081' ? '' : 'http://localhost:3001');
 
 let authToken: string | null = null;
 
@@ -90,27 +90,10 @@ export interface AuthResponse {
   user: ClientUser | EmployeeUser;
 }
 
-export function registerClient(data: {
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string;
-  password: string;
-  gender?: string;
-  date_of_birth?: string;
-  latitude?: number;
-  longitude?: number;
-}) {
-  return request<AuthResponse>('/api/auth/client/register', {
+export function socialLogin(provider: 'apple' | 'google', id_token: string, first_name?: string, last_name?: string) {
+  return request<AuthResponse>('/api/auth/social', {
     method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export function loginClient(email: string, password: string) {
-  return request<AuthResponse>('/api/auth/client/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ provider, id_token, first_name, last_name }),
   });
 }
 

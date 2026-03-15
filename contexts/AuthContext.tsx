@@ -9,18 +9,7 @@ interface AuthState {
 }
 
 interface AuthContextValue extends AuthState {
-  registerClient: (data: {
-    first_name: string;
-    last_name: string;
-    email: string;
-    phone: string;
-    password: string;
-    gender?: string;
-    date_of_birth?: string;
-    latitude?: number;
-    longitude?: number;
-  }) => Promise<void>;
-  loginClient: (email: string, password: string) => Promise<void>;
+  socialLogin: (provider: 'apple' | 'google', idToken: string, firstName?: string, lastName?: string) => Promise<void>;
   loginEmployee: (username: string, password: string) => Promise<{ employee_id: string }>;
   verifyEmployee2FA: (employee_id: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -54,24 +43,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  const registerClient = useCallback(async (data: {
-    first_name: string;
-    last_name: string;
-    email: string;
-    phone: string;
-    password: string;
-    gender?: string;
-    date_of_birth?: string;
-    latitude?: number;
-    longitude?: number;
-  }) => {
-    const res = await api.registerClient(data);
-    api.setToken(res.token);
-    setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
-  }, []);
-
-  const loginClient = useCallback(async (email: string, password: string) => {
-    const res = await api.loginClient(email, password);
+  const socialLogin = useCallback(async (provider: 'apple' | 'google', idToken: string, firstName?: string, lastName?: string) => {
+    const res = await api.socialLogin(provider, idToken, firstName, lastName);
     api.setToken(res.token);
     setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
   }, []);
@@ -96,8 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       ...state,
-      registerClient,
-      loginClient,
+      socialLogin,
       loginEmployee,
       verifyEmployee2FA,
       logout,

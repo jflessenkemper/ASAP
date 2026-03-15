@@ -15,25 +15,16 @@ import TypewriterText from '../components/TypewriterText';
 import GlassmorphicButton from '../components/GlassmorphicButton';
 import ThreeBackground from '../components/ThreeBackground';
 import DarkmorphismShowcase from '../components/DarkmorphismShowcase';
-import BottomInput from '../components/BottomInput';
 import ClientDashboard from '../components/ClientDashboard';
 import EmployeeDashboard from '../components/EmployeeDashboard';
+import BottomInput from '../components/BottomInput';
 import { useAuth } from '../contexts/AuthContext';
-import * as api from '../services/api';
 import { COLORS, FONTS } from '../constants/theme';
 
-const QUADRANT_SEQUENCE = ['TL', 'TR', 'BR', 'BL'] as const;
 const TOP_PANEL_SEQUENCE = ['TL', 'BL', 'BR', 'TR'] as const;
+const EMP_PANEL_SEQUENCE = ['TL', 'TR', 'BR', 'BL'] as const;
 
-// ─── Screen 2: Pitch + Account Creation (merged with fade) ───
-type AccountField = 'firstName' | 'lastName' | 'email' | 'phone' | 'done';
-const FIELD_PROMPTS: Record<string, string> = {
-  firstName: 'What is your First Name?',
-  lastName: 'What is your Last Name?',
-  email: 'What is your Email Address?',
-  phone: 'What is your Mobile Phone Number?',
-};
-const FIELD_ORDER: AccountField[] = ['firstName', 'lastName', 'email', 'phone'];
+const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
 
 // ─── Dark-mode map styles (shared with MapTab) ───
 const DARK_MAP_STYLE = [
@@ -461,7 +452,6 @@ function SupportIntake({
 }) {
   const auth = useAuth();
   const { height: vh, width: vw } = useWindowDimensions();
-  // Scale factor for responsive layout (baseline: 900px tall, 600px wide)
   const vScale = Math.min(vh / 900, 1);
   const hScale = Math.min(vw / 600, 1);
   const cloudScale = Math.min(hScale, vScale, 1);
@@ -485,54 +475,25 @@ function SupportIntake({
   const pitchText = 'Would you like to know the best prices on Fuel ⛽, Food 🍔, Goods 📦, and Services 🔧 in your local area?';
 
   // ── Multi-question pitch flow ──
-  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'q3' | 'q3yes' | 'signup'>('q1');
+  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'signin'>('q1');
   const q2Text = 'Do you need assistance now or in the future with...';
-  const q3Text = 'Sounds like you need an ASAP Account...';
   const [q2CharIndex, setQ2CharIndex] = useState(0);
   const [q2Done, setQ2Done] = useState(false);
-  const [q3CharIndex, setQ3CharIndex] = useState(0);
-  const [q3Done, setQ3Done] = useState(false);
   const q1Fade = useRef(new Animated.Value(1)).current;
   const mapFade = useRef(new Animated.Value(0)).current;
   const q2ButtonsFade = useRef(new Animated.Value(0)).current;
   const topicCloudFade = useRef(new Animated.Value(0)).current;
-  const q3ButtonFade = useRef(new Animated.Value(0)).current;
   const q2Fade = useRef(new Animated.Value(0)).current;
-  const q3Fade = useRef(new Animated.Value(0)).current;
-  const signupInputFade = useRef(new Animated.Value(0)).current;
-  const signupSendColor = useRef(new Animated.Value(0)).current;
-  const [signupValue, setSignupValue] = useState('');
+  const signInFade = useRef(new Animated.Value(0)).current;
 
-  // ── Referral flow state ──
-  const referralAskText = 'Were you Referred by someone?';
-  const referralCodeText = 'Enter your 8-digit Referral Code';
-  const [referralStep, setReferralStep] = useState<'asking' | 'code' | null>(null);
-  const [referralCode, setReferralCode] = useState('');
-  const [referralCharIndex, setReferralCharIndex] = useState(0);
-  const [referralDone, setReferralDone] = useState(false);
-  const referralButtonsFade = useRef(new Animated.Value(0)).current;
-  const referralCodeFade = useRef(new Animated.Value(0)).current;
-
-  // ── Phase: 'pitch' or 'account' or 'login' or 'loggingIn' ──
-  const [phase, setPhase] = useState<'pitch' | 'account' | 'login' | 'loggingIn'>('pitch');
+  // ── Phase: 'pitch' or 'loggingIn' ──
+  const [phase, setPhase] = useState<'pitch' | 'loggingIn'>('pitch');
   const pitchFade = useRef(new Animated.Value(1)).current;
-  const accountFade = useRef(new Animated.Value(0)).current;
   const loggingInFade = useRef(new Animated.Value(0)).current;
 
-  // ── Account creation state ──
-  const [currentField, setCurrentField] = useState<AccountField>('firstName');
-  const [promptCharIndex, setPromptCharIndex] = useState(0);
-  const [promptDone, setPromptDone] = useState(false);
-  const [acctValues, setAcctValues] = useState({
-    firstName: '', lastName: '', email: '', phone: '',
-  });
   const [error, setError] = useState('');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [loggingInDots, setLoggingInDots] = useState('');
-
-  const currentPrompt = FIELD_PROMPTS[currentField] || '';
 
   // ── Reset all pitch state (for No press) ──
   const resetPitch = useCallback(() => {
@@ -545,25 +506,14 @@ function SupportIntake({
     setPitchStep('q1');
     setQ2CharIndex(0);
     setQ2Done(false);
-    setQ3CharIndex(0);
-    setQ3Done(false);
     q2ButtonsFade.setValue(0);
-    q3ButtonFade.setValue(0);
     q1Fade.setValue(1);
     mapFade.setValue(0);
     q2Fade.setValue(0);
-    q3Fade.setValue(0);
     topicCloudFade.setValue(0);
-    signupInputFade.setValue(0);
-    signupSendColor.setValue(0);
-    setSignupValue('');
-    setReferralStep(null);
-    setReferralCode('');
-    setReferralCharIndex(0);
-    setReferralDone(false);
-    referralButtonsFade.setValue(0);
-    referralCodeFade.setValue(0);
+    signInFade.setValue(0);
     pitchFade.setValue(1);
+    setError('');
     onBack();
   }, [onBack]);
 
@@ -659,34 +609,6 @@ function SupportIntake({
     Animated.timing(q2ButtonsFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
   }, [q2Done]);
 
-  // ── Q3 typewriter ──
-  useEffect(() => {
-    if (pitchStep !== 'q3') return;
-    setQ3CharIndex(0);
-    setQ3Done(false);
-    q3ButtonFade.setValue(0);
-    Animated.timing(q3Fade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-    const delay = setTimeout(() => {
-      let i = 0;
-      const interval = setInterval(() => {
-        i++;
-        setQ3CharIndex(i);
-        if (i >= q3Text.length) {
-          clearInterval(interval);
-          setQ3Done(true);
-        }
-      }, 45);
-      return () => clearInterval(interval);
-    }, 300);
-    return () => clearTimeout(delay);
-  }, [pitchStep]);
-
-  // ── Show Q3 button ──
-  useEffect(() => {
-    if (!q3Done) return;
-    Animated.timing(q3ButtonFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, [q3Done]);
-
   // ── Handle Q1 Yes → show "Yes" text, fade out Q1 + map, then Q2 in same spot ──
   const handleYes = () => {
     setPitchStep('q1yes');
@@ -707,7 +629,7 @@ function SupportIntake({
     resetPitch();
   };
 
-  // ── Handle Q2 Yes → show "Yes", fade out Q2 + cloud, then Q3 ──
+  // ── Handle Q2 Yes → show "Yes", fade out Q2 + cloud, then sign-in ──
   const handleQ2Yes = () => {
     setPitchStep('q2yes');
     Animated.parallel([
@@ -716,7 +638,7 @@ function SupportIntake({
     ]).start(() => {
       setTimeout(() => {
         Animated.timing(q2Fade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
-          setPitchStep('q3');
+          setPitchStep('signin');
         });
       }, 600);
     });
@@ -727,184 +649,169 @@ function SupportIntake({
     resetPitch();
   };
 
-  // ── Handle Q3 "Yes" → fade out Q3, show signup input ──
-  const handleYesPlease = () => {
-    Animated.parallel([
-      Animated.timing(q3ButtonFade, { toValue: 0, duration: 400, useNativeDriver: true }),
-      Animated.timing(q3Fade, { toValue: 0, duration: 400, useNativeDriver: true }),
-    ]).start(() => {
-      setPitchStep('signup');
-      setCurrentField('firstName');
-      setPromptCharIndex(0);
-      setPromptDone(false);
-    });
-  };
-
-  // ── Handle Q3 "No" → reset ──
-  const handleQ3No = () => {
-    resetPitch();
-  };
-
-  // ── Account creation typewriter (signup phase) ──
+  // ── Fade in sign-in buttons ──
   useEffect(() => {
-    if (pitchStep !== 'signup' || currentField === 'done') return;
-    setPromptCharIndex(0);
-    setPromptDone(false);
-    signupSendColor.setValue(0);
-    setSignupValue('');
-    let i = 0;
-    const interval = setInterval(() => {
-      i++;
-      setPromptCharIndex(i);
-      if (i >= currentPrompt.length) {
-        clearInterval(interval);
-        setPromptDone(true);
-      }
-    }, 45);
-    return () => clearInterval(interval);
-  }, [pitchStep === 'signup' ? currentField : null]);
+    if (pitchStep !== 'signin') return;
+    signInFade.setValue(0);
+    Animated.timing(signInFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+  }, [pitchStep]);
 
-  useEffect(() => {
-    if (promptDone && pitchStep === 'signup') {
-      Animated.timing(signupInputFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-    }
-  }, [promptDone, pitchStep]);
-
-  // ── Animate send button color when user types ──
-  useEffect(() => {
-    if (pitchStep !== 'signup') return;
-    Animated.timing(signupSendColor, {
-      toValue: signupValue.trim().length > 0 ? 1 : 0,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  }, [signupValue, pitchStep]);
-
-  const handleSignupSubmit = () => {
-    const val = signupValue.trim();
-    if (!val) return;
-    const field = currentField as keyof typeof acctValues;
-    if (currentField === 'email' && !/\S+@\S+\.\S+/.test(val)) { setError('Please enter a valid email'); return; }
+  // ── Google Sign-In (web) ──
+  const handleGoogleSignIn = useCallback(async () => {
+    setLoading(true);
     setError('');
-    const updated = { ...acctValues, [field]: val };
-    setAcctValues(updated);
-    const idx = FIELD_ORDER.indexOf(currentField as AccountField);
-    if (idx < FIELD_ORDER.length - 1) {
-      setCurrentField(FIELD_ORDER[idx + 1]);
-    } else {
-      // After last field (phone), show referral question
-      setCurrentField('done');
-      setReferralStep('asking');
-    }
-  };
+    try {
+      // Use Google Identity Services (GSI) on web
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const idToken = await new Promise<string>((resolve, reject) => {
+          const google = (window as any).google;
+          if (!google?.accounts?.id) {
+            reject(new Error('Google Identity Services not loaded'));
+            return;
+          }
+          google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: (response: any) => {
+              if (response.credential) {
+                resolve(response.credential);
+              } else {
+                reject(new Error('No credential received'));
+              }
+            },
+          });
+          google.accounts.id.prompt((notification: any) => {
+            if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+              // Fallback: show the One Tap button
+              const btnDiv = document.createElement('div');
+              btnDiv.id = 'gsi-btn-container';
+              btnDiv.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;';
+              document.body.appendChild(btnDiv);
+              google.accounts.id.renderButton(btnDiv, {
+                type: 'standard',
+                theme: 'filled_black',
+                size: 'large',
+                text: 'signin_with',
+                shape: 'pill',
+                width: 300,
+              });
+              // Clean up if user clicks elsewhere
+              const cleanup = () => {
+                btnDiv.remove();
+                document.removeEventListener('click', outsideClick);
+              };
+              const outsideClick = (e: MouseEvent) => {
+                if (!btnDiv.contains(e.target as Node)) {
+                  cleanup();
+                  reject(new Error('Sign-in cancelled'));
+                }
+              };
+              setTimeout(() => document.addEventListener('click', outsideClick), 100);
+            }
+          });
+        });
 
-  const handleRegisterWithValues = async (values: typeof acctValues) => {
-    // Fade everything including greeting
+        await performSocialLogin('google', idToken);
+      } else {
+        // Native (Android) — use expo-auth-session
+        const { makeRedirectUri } = await import('expo-auth-session');
+        const WebBrowser = await import('expo-web-browser');
+        const AuthSession = await import('expo-auth-session');
+        WebBrowser.maybeCompleteAuthSession();
+
+        const redirectUri = makeRedirectUri({ scheme: 'asap' });
+        const discovery = {
+          authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+          tokenEndpoint: 'https://oauth2.googleapis.com/token',
+        };
+
+        const request = new AuthSession.AuthRequest({
+          clientId: GOOGLE_CLIENT_ID,
+          redirectUri,
+          scopes: ['openid', 'profile', 'email'],
+          responseType: AuthSession.ResponseType.Code,
+        });
+
+        const result = await request.promptAsync(discovery);
+        if (result.type === 'success' && result.params?.id_token) {
+          await performSocialLogin('google', result.params.id_token);
+        } else {
+          throw new Error('Sign-in cancelled');
+        }
+      }
+    } catch (err: any) {
+      if (err.message !== 'Sign-in cancelled') {
+        setError(err.message || 'Sign-in failed');
+      }
+      setLoading(false);
+    }
+  }, []);
+
+  // ── Apple Sign-In (iOS) ──
+  const handleAppleSignIn = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const AppleAuth = await import('expo-apple-authentication');
+      const credential = await AppleAuth.signInAsync({
+        requestedScopes: [
+          AppleAuth.AppleAuthenticationScope.FULL_NAME,
+          AppleAuth.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (!credential.identityToken) {
+        throw new Error('No identity token received');
+      }
+
+      await performSocialLogin(
+        'apple',
+        credential.identityToken,
+        credential.fullName?.givenName || undefined,
+        credential.fullName?.familyName || undefined,
+      );
+    } catch (err: any) {
+      if (err.code !== 'ERR_REQUEST_CANCELED') {
+        setError(err.message || 'Sign-in failed');
+      }
+      setLoading(false);
+    }
+  }, []);
+
+  // ── Common: send token to server, show logging-in animation ──
+  const performSocialLogin = useCallback(async (
+    provider: 'apple' | 'google',
+    idToken: string,
+    firstName?: string,
+    lastName?: string,
+  ) => {
     Animated.timing(pitchFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
       setPhase('loggingIn');
       Animated.timing(loggingInFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     });
 
-    setLoading(true);
-    setError('');
     try {
-      let latitude: number | undefined;
-      let longitude: number | undefined;
-      if (userLocation) {
-        latitude = userLocation.lat;
-        longitude = userLocation.lng;
-      }
-      // Generate a secure random password (user will use email-based recovery)
-      const pwChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
-      const pwBytes = crypto.getRandomValues(new Uint8Array(16));
-      const password = Array.from(pwBytes, b => pwChars[b % pwChars.length]).join('');
-
-      await auth.registerClient({
-        first_name: values.firstName,
-        last_name: values.lastName,
-        email: values.email,
-        phone: values.phone,
-        password,
-        latitude,
-        longitude,
-      });
-      // Registration succeeded — loggingIn effect timer will call onComplete()
+      await auth.socialLogin(provider, idToken, firstName, lastName);
+      // Success — loggingIn timer will call onComplete()
     } catch (err: any) {
       setError(err.message);
       setLoading(false);
-      // Restore UI on failure
       setPhase('pitch');
       Animated.timing(pitchFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
       Animated.timing(loggingInFade, { toValue: 0, duration: 300, useNativeDriver: true }).start();
     }
-  };
+  }, [auth]);
 
-  // ── Referral handlers ──
-  const handleReferralNo = () => {
-    Animated.timing(referralButtonsFade, { toValue: 0, duration: 300, useNativeDriver: true }).start(() => {
-      handleRegisterWithValues(acctValues);
-    });
-  };
-
-  const handleReferralYes = () => {
-    Animated.timing(referralButtonsFade, { toValue: 0, duration: 300, useNativeDriver: true }).start(() => {
-      setReferralStep('code');
-    });
-  };
-
-  // ── Referral question typewriter ──
+  // ── Load Google Identity Services script on web ──
   useEffect(() => {
-    if (referralStep !== 'asking') return;
-    setReferralCharIndex(0);
-    setReferralDone(false);
-    referralButtonsFade.setValue(0);
-    const text = referralAskText;
-    let i = 0;
-    const interval = setInterval(() => {
-      i++;
-      setReferralCharIndex(i);
-      if (i >= text.length) { clearInterval(interval); setReferralDone(true); }
-    }, 45);
-    return () => clearInterval(interval);
-  }, [referralStep]);
-
-  // ── Show referral buttons after typewriter ──
-  useEffect(() => {
-    if (referralStep !== 'asking' || !referralDone) return;
-    Animated.timing(referralButtonsFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, [referralDone, referralStep]);
-
-  // ── Referral code typewriter ──
-  useEffect(() => {
-    if (referralStep !== 'code') return;
-    setReferralCharIndex(0);
-    setReferralDone(false);
-    referralCodeFade.setValue(0);
-    setReferralCode('');
-    const text = referralCodeText;
-    let i = 0;
-    const interval = setInterval(() => {
-      i++;
-      setReferralCharIndex(i);
-      if (i >= text.length) { clearInterval(interval); setReferralDone(true); }
-    }, 45);
-    return () => clearInterval(interval);
-  }, [referralStep]);
-
-  // ── Show referral code input after typewriter ──
-  useEffect(() => {
-    if (referralStep !== 'code' || !referralDone) return;
-    Animated.timing(referralCodeFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-  }, [referralDone, referralStep]);
-
-  // ── Auto-submit when 8 digits entered ──
-  useEffect(() => {
-    if (referralStep !== 'code' || referralCode.length !== 8) return;
-    const timer = setTimeout(() => {
-      handleRegisterWithValues(acctValues);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [referralCode, referralStep]);
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if ((window as any).google?.accounts?.id) return;
+    const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+    if (existing) return;
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    document.head.appendChild(script);
+  }, []);
 
   // ── "Logging in" animation ──
   useEffect(() => {
@@ -920,24 +827,6 @@ function SupportIntake({
     }, 2500);
     return () => { clearInterval(interval); clearTimeout(timeout); };
   }, [phase]);
-
-
-
-  const handleLogin = async () => {
-    if (!loginEmail || !loginPassword) { setError('Enter email and password'); return; }
-    setLoading(true);
-    setError('');
-    try {
-      await auth.loginClient(loginEmail, loginPassword);
-      Animated.timing(accountFade, { toValue: 0, duration: 300, useNativeDriver: true }).start(() => {
-        setPhase('loggingIn');
-        Animated.timing(loggingInFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-      });
-    } catch (err: any) {
-      setError(err.message);
-      setLoading(false);
-    }
-  };
 
   if (!visible) return null;
 
@@ -974,29 +863,6 @@ function SupportIntake({
           transform: translateX(-200%);
           animation: shimmer 5s infinite;
         }
-        .yes-please-btn {
-          position: relative;
-          padding: 18px 60px;
-          background: rgba(76, 175, 80, 0.5);
-          border: 1px solid rgba(76, 175, 80, 0.7);
-          border-radius: 12px;
-          color: rgba(255, 255, 255, 0.95);
-          font-family: ${FONTS.bold};
-          font-size: 24px;
-          letter-spacing: 2px;
-          cursor: pointer;
-          overflow: hidden;
-          transition: background 0.2s;
-        }
-        .yes-please-btn:hover { background: rgba(76, 175, 80, 0.7); }
-        .yes-please-btn::after {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; width: 50%; height: 100%;
-          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
-          transform: translateX(-200%);
-          animation: shimmer 5s infinite;
-        }
         @keyframes shimmer { 100% { transform: translateX(300%); } }
         .no-btn {
           padding: 10px 28px;
@@ -1011,38 +877,50 @@ function SupportIntake({
           transition: background 0.2s;
         }
         .no-btn:hover { background: rgba(255, 255, 255, 0.1); }
-        .referral-btn {
+        .social-signin-btn {
           position: relative;
-          padding: 16px 52px;
-          background: rgba(255, 255, 255, 0.08);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 10px;
-          color: rgba(255, 255, 255, 0.9);
-          font-family: ${FONTS.regular};
-          font-size: 22px;
-          letter-spacing: 2px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          padding: 16px 36px;
+          border-radius: 12px;
+          font-family: ${FONTS.bold};
+          font-size: 18px;
+          letter-spacing: 0.5px;
           cursor: pointer;
           overflow: hidden;
-          transition: background 0.2s;
+          transition: background 0.2s, transform 0.15s;
+          min-width: 280px;
         }
-        .referral-btn:hover { background: rgba(255, 255, 255, 0.14); }
-        .referral-btn::after {
+        .social-signin-btn:hover { transform: scale(1.02); }
+        .social-signin-btn:active { transform: scale(0.98); }
+        .social-signin-btn::after {
           content: '';
           position: absolute;
           top: 0; left: -100%; width: 50%; height: 100%;
-          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
-          animation: glass-shine-ref 8s ease-in-out infinite;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+          animation: glass-shine-social 6s ease-in-out infinite;
         }
-        @keyframes glass-shine-ref {
+        @keyframes glass-shine-social {
           0% { left: -100%; }
           100% { left: 200%; }
         }
+        .google-btn {
+          background: #FFFFFF;
+          border: 1px solid rgba(0,0,0,0.1);
+          color: #1f1f1f;
+        }
+        .google-btn:hover { background: #f5f5f5; }
+        .apple-btn {
+          background: #000000;
+          border: 1px solid rgba(255,255,255,0.2);
+          color: #FFFFFF;
+        }
+        .apple-btn:hover { background: #1a1a1a; }
         @media (prefers-reduced-motion: reduce) {
-          .yes-btn::after, .yes-please-btn::after, .referral-btn::after { animation: none; }
-          .yes-btn, .yes-please-btn, .no-btn, .referral-btn { transition: none; }
-          @keyframes glass-shine-ref { 0%, 100% { left: -100%; } }
+          .yes-btn::after, .social-signin-btn::after { animation: none; }
+          .yes-btn, .no-btn, .social-signin-btn { transition: none; }
         }
       `}</style>
 
@@ -1064,7 +942,7 @@ function SupportIntake({
           </div>
 
           {/* ── Q1: Would you like to know... ── */}
-          {greetingDone && pitchStep !== 'q2' && pitchStep !== 'q2yes' && pitchStep !== 'q3' && pitchStep !== 'q3yes' && pitchStep !== 'signup' && (
+          {greetingDone && pitchStep !== 'q2' && pitchStep !== 'q2yes' && pitchStep !== 'signin' && (
             <Animated.View style={{ opacity: q1Fade, marginTop: 24 } as any}>
               <div
                 role="status"
@@ -1121,88 +999,13 @@ function SupportIntake({
                     return <>{q2Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>assistance</span>{q2Text.slice(aEnd, q2CharIndex)}</>;
                   }
                 })()}
-                {(pitchStep === 'q2yes' || pitchStep === 'q3') && (
+                {(pitchStep === 'q2yes' || pitchStep === 'signin') && (
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
                 )}
               </div>
             </Animated.View>
           )}
 
-          {/* ── Q3: Sounds like you need an ASAP Account... ── */}
-          {(pitchStep === 'q3' || pitchStep === 'q3yes') && (
-            <Animated.View style={{ opacity: q3Fade, marginTop: 24 } as any}>
-              <div
-                role="status"
-                aria-live="polite"
-                style={{
-                  paddingLeft: '5%', paddingRight: '5%',
-                  fontFamily: FONTS.regular, fontSize: Math.max(18, 32 * hScale), color: 'rgba(255,255,255,0.85)',
-                  userSelect: 'none' as const, lineHeight: '1.4',
-                  textAlign: 'center' as const,
-                }}
-              >
-                {(() => {
-                  const asapStart = q3Text.indexOf('ASAP');
-                  const asapEnd = asapStart + 'ASAP'.length;
-                  if (q3CharIndex <= asapStart) {
-                    return q3Text.slice(0, q3CharIndex);
-                  } else if (q3CharIndex <= asapEnd) {
-                    return <>{q3Text.slice(0, asapStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>{q3Text.slice(asapStart, q3CharIndex)}</span></>;
-                  } else {
-                    return <>{q3Text.slice(0, asapStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>ASAP</span>{q3Text.slice(asapEnd, q3CharIndex)}</>;
-                  }
-                })()}
-                {pitchStep === 'q3yes' && (
-                  <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
-                )}
-              </div>
-            </Animated.View>
-          )}
-
-          {/* ── Signup: inline question flow ── */}
-          {pitchStep === 'signup' && (
-            <Animated.View style={{ marginTop: 24 } as any}>
-              {/* Previously answered Q&A pairs */}
-              {FIELD_ORDER.map((field) => {
-                const val = acctValues[field as keyof typeof acctValues];
-                if (!val) return null;
-                return (
-                  <div key={field} style={{
-                    paddingLeft: '5%', paddingRight: '5%',
-                    fontFamily: FONTS.regular, fontSize: Math.max(14, 22 * hScale), color: 'rgba(255,255,255,0.4)',
-                    userSelect: 'none' as const, lineHeight: '1.6',
-                    textAlign: 'center' as const,
-                  }}>
-                    {FIELD_PROMPTS[field]} <span style={{ color: 'rgba(255,255,255,0.7)', fontFamily: FONTS.bold }}>{field === 'email' ? val : val}</span>
-                  </div>
-                );
-              })}
-
-              {/* Current question (typewriter) */}
-              <div
-                style={{
-                  paddingLeft: '5%', paddingRight: '5%',
-                  fontFamily: FONTS.bold, fontSize: Math.max(18, 32 * hScale), color: 'rgba(255,255,255,0.85)',
-                  userSelect: 'none' as const, lineHeight: '1.4',
-                  textAlign: 'center' as const,
-                  marginTop: FIELD_ORDER.some(f => acctValues[f as keyof typeof acctValues]) ? 16 : 0,
-                }}
-              >
-                {referralStep === 'asking'
-                  ? (() => {
-                      const text = referralAskText;
-                      const rStart = text.indexOf('Referred');
-                      const rEnd = rStart + 'Referred'.length;
-                      if (referralCharIndex <= rStart) return text.slice(0, referralCharIndex);
-                      if (referralCharIndex <= rEnd) return <>{text.slice(0, rStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>{text.slice(rStart, referralCharIndex)}</span></>;
-                      return <>{text.slice(0, rStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>Referred</span>{text.slice(rEnd, referralCharIndex)}</>;
-                    })()
-                  : referralStep === 'code'
-                  ? referralCodeText.slice(0, referralCharIndex)
-                  : currentPrompt.slice(0, promptCharIndex)}
-              </div>
-            </Animated.View>
-          )}
         </div>
 
         {/* Buttons and overlays — remain absolutely positioned */}
@@ -1239,181 +1042,50 @@ function SupportIntake({
           </>
         )}
 
-        {/* Q3 button */}
-        {pitchStep === 'q3' && q3Done && (
+        {/* ── Sign-in buttons (after Q2 Yes) ── */}
+        {pitchStep === 'signin' && (
           <Animated.View style={{
             position: 'absolute', bottom: 80, left: 24, right: 24,
-            opacity: q3ButtonFade,
-            flexDirection: 'row', justifyContent: 'center',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-              <button className="yes-please-btn" onClick={handleYesPlease}>Yes Please</button>
-            </div>
-          </Animated.View>
-        )}
-
-        {/* Signup inline input */}
-        {pitchStep === 'signup' && promptDone && currentField !== 'done' && !referralStep && (
-          <Animated.View style={{
-            position: 'absolute', bottom: 80, left: 24, right: 24,
-            opacity: signupInputFade,
+            opacity: signInFade,
             alignItems: 'center',
           }}>
             <div style={{
-              position: 'relative' as const,
-              width: '100%',
-              maxWidth: 280,
-              margin: '0 auto',
+              display: 'flex', flexDirection: 'column' as const, gap: 16,
+              alignItems: 'center', width: '100%', maxWidth: 340, margin: '0 auto',
             }}>
-              <input
-                type={
-                  currentField === 'email' ? 'email' :
-                  currentField === 'phone' ? 'tel' :
-                  'text'
-                }
-                value={signupValue}
-                onChange={(e: any) => { setSignupValue(e.target.value); setError(''); }}
-                onKeyDown={(e: any) => { if (e.key === 'Enter') handleSignupSubmit(); }}
-                placeholder={
-                  currentField === 'firstName' ? 'First name' :
-                  currentField === 'lastName' ? 'Last name' :
-                  currentField === 'email' ? 'Email address' :
-                  currentField === 'phone' ? 'Mobile number' :
-                  ''
-                }
-                style={{
-                  width: '100%',
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  borderRadius: 32,
-                  outline: 'none',
-                  color: '#FFFFFF',
-                  fontFamily: FONTS.regular,
-                  fontSize: 24,
-                  padding: '12px 56px 12px 20px',
-                  boxSizing: 'border-box' as const,
-                }}
-                autoFocus
-              />
-              <button
-                onClick={handleSignupSubmit}
-                style={{
-                  position: 'absolute' as const,
-                  right: 6,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 40,
-                  height: 40,
-                  borderRadius: '50%',
-                  border: 'none',
-                  cursor: signupValue.trim() ? 'pointer' : 'default',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'background 0.3s ease',
-                  background: signupValue.trim() ? underlineColor : 'rgba(255,255,255,0.15)',
-                }}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                  <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" fill={signupValue.trim() ? '#FFFFFF' : 'rgba(255,255,255,0.3)'} style={{ transition: 'fill 0.3s ease' }} />
-                </svg>
-              </button>
+              {Platform.OS === 'ios' ? (
+                <button
+                  className="social-signin-btn apple-btn"
+                  onClick={handleAppleSignIn}
+                  disabled={loading}
+                  aria-label="Sign in with Apple"
+                >
+                  <svg width="20" height="24" viewBox="0 0 384 512" fill="#FFFFFF">
+                    <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+                  </svg>
+                  {loading ? 'Signing in...' : 'Sign in with Apple'}
+                </button>
+              ) : (
+                <button
+                  className="social-signin-btn google-btn"
+                  onClick={handleGoogleSignIn}
+                  disabled={loading}
+                  aria-label="Sign in with Google"
+                >
+                  <svg width="20" height="20" viewBox="0 0 48 48">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                  </svg>
+                  {loading ? 'Signing in...' : 'Sign in with Google'}
+                </button>
+              )}
             </div>
             {error ? (
-              <Text style={{ marginTop: 8, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
+              <Text style={{ marginTop: 12, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
             ) : null}
           </Animated.View>
-        )}
-
-        {/* Referral Yes/No buttons */}
-        {pitchStep === 'signup' && referralStep === 'asking' && referralDone && (
-          <Animated.View style={{
-            position: 'absolute', bottom: 80, left: 24, right: 24,
-            opacity: referralButtonsFade,
-            flexDirection: 'row', justifyContent: 'center', gap: 20,
-          }}>
-            <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
-              <button className="referral-btn" onClick={handleReferralNo}>No</button>
-              <button className="referral-btn" onClick={handleReferralYes}>Yes</button>
-            </div>
-          </Animated.View>
-        )}
-
-        {/* Referral code input */}
-        {pitchStep === 'signup' && referralStep === 'code' && referralDone && (
-          <Animated.View style={{
-            position: 'absolute', bottom: 80, left: 24, right: 24,
-            opacity: referralCodeFade,
-            alignItems: 'center',
-          }}>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              width: '100%',
-              maxWidth: 400,
-              background: 'rgba(255,255,255,0.08)',
-              borderRadius: 28,
-              border: '1px solid rgba(255,255,255,0.15)',
-              padding: '4px 4px 4px 16px',
-              margin: '0 auto',
-            }}>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={8}
-                value={referralCode}
-                onChange={(e: any) => { setReferralCode(e.target.value.replace(/\D/g, '').slice(0, 8)); }}
-                placeholder="8-digit code"
-                style={{
-                  flex: 1,
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  color: '#FFFFFF',
-                  fontFamily: FONTS.regular,
-                  fontSize: 20,
-                  padding: '8px 0',
-                  letterSpacing: 4,
-                  textAlign: 'center' as const,
-                }}
-                autoFocus
-              />
-            </div>
-          </Animated.View>
-        )}
-      </Animated.View>
-
-      {/* ════ LOGIN PHASE ════ */}
-      <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: accountFade, pointerEvents: phase === 'login' ? 'auto' : 'none' } as any}>
-
-        {phase === 'login' && (
-          <>
-            <Pressable onPress={() => { setPhase('pitch'); setError(''); }} style={{ position: 'absolute', top: 16, left: 20, zIndex: 10, minHeight: 44, justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel="Back">
-              <Text style={{ fontFamily: FONTS.regular, fontSize: 16, color: COLORS.accent }}>← Back</Text>
-            </Pressable>
-
-            <div style={{
-              position: 'absolute' as const, top: 60, left: 24, right: 24,
-              fontFamily: FONTS.bold, fontSize: 32, color: '#FFFFFF',
-            }} role="heading" aria-level={1}>
-              Welcome back
-            </div>
-
-            <View style={{ position: 'absolute', bottom: 140, left: 24, right: 24 }}>
-              <BottomInput value={loginEmail} onChangeText={setLoginEmail} placeholder="Email" type="email" />
-            </View>
-            <View style={{ position: 'absolute', bottom: 80, left: 24, right: 24 }}>
-              <BottomInput value={loginPassword} onChangeText={setLoginPassword} placeholder="Password" type="password" onSubmit={handleLogin} />
-            </View>
-
-            {error ? (
-              <Text style={{ position: 'absolute', bottom: 55, left: 24, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13 }} accessibilityRole="alert" aria-live="assertive">{error}</Text>
-            ) : null}
-
-            <View style={{ position: 'absolute', bottom: 16, alignSelf: 'center' }}>
-              <GlassmorphicButton label={loading ? 'Logging in...' : 'Login'} onPress={handleLogin} />
-            </View>
-          </>
         )}
       </Animated.View>
 
@@ -1709,9 +1381,9 @@ export default function HomeScreen() {
     else quadrant = 'BL';
 
     // Employee panel combo: TL → TR → BR → BL
-    if (quadrant === QUADRANT_SEQUENCE[quadrantProgressRef.current]) {
+    if (quadrant === EMP_PANEL_SEQUENCE[quadrantProgressRef.current]) {
       quadrantProgressRef.current += 1;
-      if (quadrantProgressRef.current >= QUADRANT_SEQUENCE.length) {
+      if (quadrantProgressRef.current >= EMP_PANEL_SEQUENCE.length) {
         quadrantProgressRef.current = 0;
         handleOpenEmpPanel();
       }

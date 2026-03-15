@@ -1,0 +1,31 @@
+databases:
+  - name: asap-db
+    plan: free
+    databaseName: asap
+    user: asap
+
+services:
+  - type: web
+    name: asap
+    runtime: node
+    plan: free
+    buildCommand: ./render-build.sh
+    startCommand: cd server && node dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: asap-db
+          property: connectionString
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: EXPO_PUBLIC_GOOGLE_CLIENT_ID
+        sync: false
+      - key: APPLE_SERVICE_ID
+        sync: false
