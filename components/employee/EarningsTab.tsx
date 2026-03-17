@@ -5,6 +5,7 @@ import * as api from '../../services/api';
 
 export default function EarningsTab() {
   const [earnings, setEarnings] = useState<api.Earnings | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchEarnings();
@@ -14,8 +15,18 @@ export default function EarningsTab() {
     try {
       const data = await api.getEarnings();
       setEarnings(data);
-    } catch {}
+    } catch (err: any) {
+      setError(err.message || 'Failed to load earnings');
+    }
   };
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.loadingText}>{error}</Text>
+      </View>
+    );
+  }
 
   if (!earnings) {
     return (

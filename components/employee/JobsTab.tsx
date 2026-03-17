@@ -104,24 +104,10 @@ function Timer({ job, onRefresh }: { job: api.Job; onRefresh: () => void }) {
       const file = input.files?.[0];
       if (!file) return;
 
-      const formData = new FormData();
-      formData.append('file', file);
-
       try {
-        const token = localStorage.getItem('asap_token');
-        const res = await fetch(
-          `${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001'}/api/upload/evidence/${job.id}`,
-          {
-            method: 'POST',
-            headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-            body: formData,
-          }
-        );
-        const data = await res.json();
-        if (data.url) {
-          await api.addTimelineEntry(job.id, 'Photo evidence uploaded', 'photo', data.url);
-          onRefresh();
-        }
+        await api.uploadJobPhoto(job.id, file);
+        await api.addTimelineEntry(job.id, 'Photo evidence uploaded', 'photo');
+        onRefresh();
       } catch (err: any) {
         showAlert('Upload failed: ' + err.message);
       }
@@ -191,8 +177,12 @@ export default function JobsTab() {
   const [selectedJob, setSelectedJob] = useState<api.Job | null>(null);
   const [timeline, setTimeline] = useState<api.TimelineEntry[]>([]);
 
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const fetchJobsRef = useRef<() => void>(() => {});
+
   const fetchJobs = useCallback(async () => {
     try {
+      setFetchError(null);
       const data = await api.getEmployeeJobs();
       setJobs(data);
       // Refresh selected job if it exists
@@ -200,19 +190,23 @@ export default function JobsTab() {
         const updated = data.find(j => j.id === selectedJob.id);
         if (updated) setSelectedJob(updated);
       }
-    } catch {}
+    } catch (err: any) {
+      setFetchError(err.message || 'Failed to load jobs');
+    }
   }, [selectedJob?.id]);
+
+  fetchJobsRef.current = fetchJobs;
 
   const fetchTimeline = async (jobId: string) => {
     try {
       const data = await api.getTimeline(jobId);
       setTimeline(data);
-    } catch {}
+    } catch { /* timeline fetch is non-critical */ }
   };
 
   useEffect(() => {
-    fetchJobs();
-    const interval = setInterval(fetchJobs, 15000);
+    fetchJobsRef.current();
+    const interval = setInterval(() => fetchJobsRef.current(), 15000);
     return () => clearInterval(interval);
   }, []);
 
@@ -328,6 +322,11 @@ export default function JobsTab() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      {fetchError && (
+        <View style={{ backgroundColor: 'rgba(239,83,80,0.15)', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#EF5350' }}>{fetchError}</Text>
+        </View>
+      )}
       {pendingJobs.length > 0 && (
         <>
           <Text style={styles.sectionTitle} accessibilityRole="header">Available Jobs</Text>

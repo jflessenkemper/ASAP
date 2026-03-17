@@ -3,6 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import { COLORS, FONTS } from '../../constants/theme';
 import * as api from '../../services/api';
 
+// Module-level tracking to prevent duplicate Google Maps script loads
+let googleMapsLoadPromise: Promise<void> | null = null;
+
 const DARK_MAP_STYLE = [
   { elementType: 'geometry', stylers: [{ color: '#212121' }] },
   { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
@@ -35,7 +38,13 @@ export default function MapTab() {
     loadMap();
     fetchJobs();
     const interval = setInterval(fetchJobs, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      // Clean up map instance on unmount
+      markersRef.current.forEach(m => m.setMap(null));
+      markersRef.current = [];
+      mapInstanceRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -48,7 +57,9 @@ export default function MapTab() {
     try {
       const data = await api.getEmployeeJobs();
       setJobs(data.filter(j => !['completed', 'cancelled'].includes(j.status)));
-    } catch {}
+    } catch (err: any) {
+      setError(err.message || 'Failed to load jobs');
+    }
   };
 
   const loadMap = () => {
@@ -66,12 +77,21 @@ export default function MapTab() {
       return;
     }
 
-    const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
-    script.async = true;
-    script.onload = initMap;
-    script.onerror = () => setError('Failed to load Google Maps');
-    document.head.appendChild(script);
+    // Use module-level promise to prevent duplicate script loads
+    if (!googleMapsLoadPromise) {
+      googleMapsLoadPromise = new Promise<void>((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error('Failed to load Google Maps'));
+        document.head.appendChild(script);
+      });
+    }
+
+    googleMapsLoadPromise
+      .then(() => initMap())
+      .catch(() => setError('Failed to load Google Maps'));
   };
 
   const initMap = () => {

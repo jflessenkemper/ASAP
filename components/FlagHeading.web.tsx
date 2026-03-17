@@ -23,6 +23,9 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d')!;
 
+    // Clear any previous frame content before re-initializing
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
     // Match display size to CSS size
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;

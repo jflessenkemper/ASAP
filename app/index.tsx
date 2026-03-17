@@ -713,6 +713,7 @@ function SupportIntake({
   // ── Google sign-in mini browser overlay ──
   const [showGoogleOverlay, setShowGoogleOverlay] = useState(false);
   const gsiBtnRef = useRef<HTMLDivElement | null>(null);
+  const loginInProgressRef = useRef(false);
 
   // ── Email sign-up form fields ──
   const [emailFormFirstName, setEmailFormFirstName] = useState('');
@@ -803,7 +804,7 @@ function SupportIntake({
         i++;
         setPitchCharIndex(i);
         if (i >= pitchText.length) { if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current); setPitchDone(true); }
-      }, 45);
+      }, 32);
     }, 400);
     return () => { if (pitchDelayRef.current) clearTimeout(pitchDelayRef.current); if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current); };
   }, [greetingDone]);
@@ -851,7 +852,7 @@ function SupportIntake({
           if (q2IntervalRef.current) clearInterval(q2IntervalRef.current);
           setQ2Done(true);
         }
-      }, 45);
+      }, 32);
     }, 300);
     return () => { if (q2DelayRef.current) clearTimeout(q2DelayRef.current); if (q2IntervalRef.current) clearInterval(q2IntervalRef.current); };
   }, [pitchStep]);
@@ -879,7 +880,7 @@ function SupportIntake({
           if (q3IntervalRef.current) clearInterval(q3IntervalRef.current);
           setQ3Done(true);
         }
-      }, 45);
+      }, 32);
     }, 300);
     return () => { if (q3DelayRef.current) clearTimeout(q3DelayRef.current); if (q3IntervalRef.current) clearInterval(q3IntervalRef.current); };
   }, [pitchStep]);
@@ -996,7 +997,8 @@ function SupportIntake({
         google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: async (response: any) => {
-            if (response.credential) {
+            if (response.credential && !loginInProgressRef.current) {
+              loginInProgressRef.current = true;
               setShowGoogleOverlay(false);
               await performSocialLogin('google', response.credential);
             }
@@ -1127,10 +1129,12 @@ function SupportIntake({
 
     try {
       await auth.socialLogin(provider, idToken, firstName, lastName);
+      setLoading(false);
       // Success — loggingIn timer will call onComplete()
     } catch (err: any) {
       setError(err.message);
       setLoading(false);
+      loginInProgressRef.current = false;
       setPhase('pitch');
       Animated.timing(pitchFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
       Animated.timing(loggingInFade, { toValue: 0, duration: 300, useNativeDriver: true }).start();
@@ -1379,14 +1383,14 @@ function SupportIntake({
               </div>
               {/* Bullet points */}
               {q3Done && (
-                <div style={{ marginTop: vw < 600 ? 12 : 24, display: 'flex', flexDirection: 'column' as const, gap: vw < 600 ? 6 : 12, alignItems: 'center' }}>
+                <div style={{ marginTop: vw < 600 ? 12 : vw < 768 ? 16 : 24, display: 'flex', flexDirection: 'column' as const, gap: vw < 600 ? 6 : vw < 768 ? 8 : 12, alignItems: 'center' }}>
                   {q3Points.map((point, i) => (
                     <Animated.View key={i} style={{ opacity: q3PointFades[i] } as any}>
                       <div style={{
                         background: 'rgba(255,255,255,0.06)',
                         border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: vw < 600 ? 8 : 12,
-                        padding: vw < 600 ? '6px 12px' : '12px 20px',
+                        borderRadius: vw < 600 ? 8 : vw < 768 ? 10 : 12,
+                        padding: vw < 600 ? '6px 12px' : vw < 768 ? '8px 16px' : '12px 20px',
                         fontFamily: FONTS.regular,
                         fontSize: Math.max(11, Math.min(18, 28 * hScale)),
                         color: 'rgba(255,255,255,0.9)',
@@ -1797,7 +1801,7 @@ function BouncingArrow() {
     ).start();
   }, []);
   return (
-    <Animated.View accessibilityHidden style={{ marginTop: 6, alignItems: 'center', transform: [{ translateY: bounce }] }}>
+    <Animated.View aria-hidden style={{ marginTop: 6, alignItems: 'center', transform: [{ translateY: bounce }] }}>
       <Text aria-hidden style={{ fontSize: 24, color: 'rgba(255, 255, 255, 0.3)', fontFamily: FONTS.regular }}>▼</Text>
     </Animated.View>
   );
@@ -2009,7 +2013,7 @@ export default function HomeScreen() {
                   <TypewriterText
                     text="As Soon As Possible"
                     delay={300}
-                    speed={80}
+                    speed={60}
                     scale={uiScale}
                     started={headingDone}
                     onComplete={() => setTypingDone(true)}

@@ -26,17 +26,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: null,
   });
 
-  // Restore session on mount
+  // Restore session on mount (uses httpOnly cookie automatically)
   useEffect(() => {
-    const token = api.loadToken();
-    if (!token) {
-      setState(s => ({ ...s, isLoading: false }));
-      return;
-    }
-
     api.getMe()
       .then(({ userType, user }) => {
-        setState({ isLoading: false, userType, user, token });
+        setState({ isLoading: false, userType, user, token: null });
       })
       .catch(() => {
         api.setToken(null);

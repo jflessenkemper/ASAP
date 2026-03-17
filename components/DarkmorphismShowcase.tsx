@@ -68,7 +68,7 @@ function BackArrow() {
 
   return (
     <Animated.View
-      accessibilityHidden
+      aria-hidden
       style={{
         marginTop: 6,
         alignItems: 'center',

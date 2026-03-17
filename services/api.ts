@@ -1,22 +1,15 @@
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && /^http:\/\/localhost:\d+$/.test(window.location?.origin || '') ? 'http://localhost:3001' : '');
 
+const FETCH_TIMEOUT_MS = 15000;
+
+// In-memory token for native platforms; web uses httpOnly cookies
 let authToken: string | null = null;
 
 export function setToken(token: string | null) {
   authToken = token;
-  if (token) {
-    try { localStorage.setItem('asap_token', token); } catch {}
-  } else {
-    try { localStorage.removeItem('asap_token'); } catch {}
-  }
 }
 
 export function loadToken(): string | null {
-  try {
-    authToken = localStorage.getItem('asap_token');
-  } catch {
-    authToken = null;
-  }
   return authToken;
 }
 
@@ -33,21 +26,37 @@ async function request<T>(
     headers['Content-Type'] = 'application/json';
   }
 
+  // Native platforms use Bearer token; web relies on httpOnly cookies
   if (authToken) {
     headers['Authorization'] = `Bearer ${authToken}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  // AbortController for timeout
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || `Request failed: ${res.status}`);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(body.error || `Request failed: ${res.status}`);
+    }
+
+    return res.json();
+  } catch (err: any) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-
-  return res.json();
 }
 
 // ─── Auth ───
