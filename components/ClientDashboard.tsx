@@ -61,7 +61,7 @@ const TAB_ICONS: Record<TabName, string> = {
 
 // ── Jobs Tab ──
 function JobsTab() {
-  const user = useAuth().user as api.ClientUser;
+  const user = useAuth().user as api.ClientUser | null;
   const [jobs, setJobs] = useState<api.Job[]>([]);
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const [jobTimelines, setJobTimelines] = useState<Record<string, api.TimelineEntry[]>>({});
@@ -111,7 +111,7 @@ function JobsTab() {
   return (
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {!user.first_job_used && (
+        {user && !user.first_job_used && (
           <View style={styles.freeBadge}>
             <Text style={styles.freeText}>🎉 Your first job is FREE!</Text>
           </View>

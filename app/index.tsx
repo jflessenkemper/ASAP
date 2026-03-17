@@ -239,7 +239,7 @@ function PitchMap({ opacity, lat, lng }: { opacity: Animated.Value; lat: number;
 }
 
 // ─── Screen 2 Background Map: dark-mode Apple Maps (Apple devices) or Google Maps ───
-function Screen2Map({ location, zoom = 11 }: { location?: { lat: number; lng: number } | null; zoom?: number }) {
+function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false }: { location?: { lat: number; lng: number } | null; zoom?: number; tilt?: number; interactive?: boolean }) {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [useApple, setUseApple] = useState(false);
@@ -271,9 +271,9 @@ function Screen2Map({ location, zoom = 11 }: { location?: { lat: number; lng: nu
           showsCompass: mapkit.FeatureVisibility.Hidden,
           showsZoomControl: false,
           showsMapTypeControl: false,
-          isScrollEnabled: false,
-          isZoomEnabled: false,
-          isRotateEnabled: false,
+          isScrollEnabled: interactive,
+          isZoomEnabled: interactive,
+          isRotateEnabled: interactive,
           showsPointsOfInterest: true,
         });
         map.setCameraDistanceAnimated(50000); // ~zoom 11 equivalent
@@ -357,7 +357,7 @@ function Screen2Map({ location, zoom = 11 }: { location?: { lat: number; lng: nu
         zoom,
         disableDefaultUI: true,
         styles: DARK_MAP_STYLE,
-        gestureHandling: 'none',
+        gestureHandling: interactive ? 'auto' : 'none',
         keyboardShortcuts: false,
       });
       if (!location) {
@@ -404,17 +404,60 @@ function Screen2Map({ location, zoom = 11 }: { location?: { lat: number; lng: nu
     }
   }, [location, useApple]);
 
-  // Update zoom level when it changes
+  // Toggle map interactivity dynamically
   useEffect(() => {
     if (!mapRef.current) return;
     if (useApple) {
-      // Apple Maps: approximate zoom via camera distance
+      mapRef.current.isScrollEnabled = interactive;
+      mapRef.current.isZoomEnabled = interactive;
+      mapRef.current.isRotateEnabled = interactive;
+    } else {
+      mapRef.current.setOptions({ gestureHandling: interactive ? 'auto' : 'none' });
+    }
+  }, [interactive, useApple]);
+
+  // Animate zoom level gradually when it changes, then apply tilt
+  const prevZoomRef = useRef(zoom);
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const prevZoom = prevZoomRef.current;
+    prevZoomRef.current = zoom;
+    if (prevZoom === zoom) return;
+
+    if (useApple) {
       const dist = Math.max(500, 50000 / Math.pow(2, zoom - 11));
       mapRef.current.setCameraDistanceAnimated(dist);
+      // Apply tilt after zoom animation settles
+      if (tilt) {
+        setTimeout(() => {
+          const mapkit = (window as any).mapkit;
+          if (mapkit && mapRef.current) {
+            const cam = new mapkit.MapCamera();
+            cam.centerCoordinate = mapRef.current.center;
+            cam.distance = dist;
+            cam.pitch = tilt;
+            mapRef.current.setCameraAnimated(cam);
+          }
+        }, 2500);
+      }
     } else {
-      mapRef.current.setZoom(zoom);
+      // Step through zoom levels gradually (~500ms per level)
+      const diff = zoom - prevZoom;
+      const steps = Math.abs(diff);
+      let i = 0;
+      const timer = setInterval(() => {
+        i++;
+        mapRef.current.setZoom(prevZoom + (diff > 0 ? i : -i));
+        if (i >= steps) {
+          clearInterval(timer);
+          if (tilt) {
+            mapRef.current.setTilt(tilt);
+          }
+        }
+      }, 500);
+      return () => clearInterval(timer);
     }
-  }, [zoom, useApple]);
+  }, [zoom, tilt, useApple]);
 
   return (
     <div
@@ -710,9 +753,6 @@ function SupportIntake({
   const [loading, setLoading] = useState(false);
   const [loggingInDots, setLoggingInDots] = useState('');
 
-  // ── Google sign-in mini browser overlay ──
-  const [showGoogleOverlay, setShowGoogleOverlay] = useState(false);
-  const gsiBtnRef = useRef<HTMLDivElement | null>(null);
   const loginInProgressRef = useRef(false);
 
   // ── Email sign-up form fields ──
@@ -780,7 +820,6 @@ function SupportIntake({
     signInFade.setValue(0);
     pitchFade.setValue(1);
     setError('');
-    setShowGoogleOverlay(false);
     setEmailFormFirstName('');
     setEmailFormLastName('');
     setEmailFormEmail('');
@@ -984,41 +1023,35 @@ function SupportIntake({
     Animated.timing(signInFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, [pitchStep]);
 
-  // ── Google Sign-In (web) — open mini browser overlay ──
+  // ── Google Sign-In (web) — opens Google popup directly ──
   const handleGoogleSignIn = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         const google = (window as any).google;
-        if (!google?.accounts?.id) {
+        if (!google?.accounts?.oauth2) {
           throw new Error('Google Identity Services not loaded');
         }
-        google.accounts.id.initialize({
+        const tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: GOOGLE_CLIENT_ID,
-          callback: async (response: any) => {
-            if (response.credential && !loginInProgressRef.current) {
+          scope: 'openid email profile',
+          callback: async (tokenResponse: any) => {
+            if (tokenResponse.error) {
+              setError('Sign-in failed');
+              setLoading(false);
+              return;
+            }
+            if (tokenResponse.access_token && !loginInProgressRef.current) {
               loginInProgressRef.current = true;
-              setShowGoogleOverlay(false);
-              await performSocialLogin('google', response.credential);
+              await performSocialLogin('google', '', undefined, undefined, tokenResponse.access_token);
             }
           },
+          error_callback: () => {
+            setLoading(false);
+          },
         });
-        setShowGoogleOverlay(true);
-        // Render button after overlay mounts (next tick)
-        setTimeout(() => {
-          const container = document.getElementById('gsi-overlay-btn');
-          if (container) {
-            google.accounts.id.renderButton(container, {
-              type: 'standard',
-              theme: 'filled_black',
-              size: 'large',
-              text: 'signin_with',
-              shape: 'pill',
-              width: 300,
-            });
-          }
-        }, 100);
+        tokenClient.requestAccessToken();
       } else {
         // Native (Android) — use expo-auth-session
         const { makeRedirectUri } = await import('expo-auth-session');
@@ -1121,6 +1154,7 @@ function SupportIntake({
     idToken: string,
     firstName?: string,
     lastName?: string,
+    accessToken?: string,
   ) => {
     Animated.timing(pitchFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
       setPhase('loggingIn');
@@ -1128,7 +1162,7 @@ function SupportIntake({
     });
 
     try {
-      await auth.socialLogin(provider, idToken, firstName, lastName);
+      await auth.socialLogin(provider, idToken, firstName, lastName, accessToken);
       setLoading(false);
       // Success — loggingIn timer will call onComplete()
     } catch (err: any) {
@@ -1511,44 +1545,6 @@ function SupportIntake({
         )}
       </Animated.View>
 
-      {/* ════ GOOGLE SIGN-IN MINI BROWSER OVERLAY ════ */}
-      {showGoogleOverlay && (
-        <div
-          style={{
-            position: 'absolute' as const,
-            top: 0, left: 0, right: 0, bottom: 0,
-            display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
-            zIndex: 100,
-          }}
-          onClick={(e) => { if (e.target === e.currentTarget) { setShowGoogleOverlay(false); setLoading(false); } }}
-        >
-          <div style={{
-            width: '80%', height: '80%',
-            background: 'rgba(30, 30, 30, 0.95)',
-            borderRadius: 16,
-            border: '1px solid rgba(255,255,255,0.15)',
-            display: 'flex', flexDirection: 'column' as const,
-            alignItems: 'center' as const, justifyContent: 'center' as const,
-            position: 'relative' as const,
-          }}>
-            <button
-              onClick={() => { setShowGoogleOverlay(false); setLoading(false); }}
-              style={{
-                position: 'absolute' as const, top: 16, right: 16,
-                background: 'transparent', border: 'none',
-                color: 'rgba(255,255,255,0.6)', fontSize: 24, cursor: 'pointer',
-              }}
-              aria-label="Close"
-            >✕</button>
-            <Text style={{ fontFamily: FONTS.bold, fontSize: 22, color: '#fff', marginBottom: 24 }}>Sign in with Google</Text>
-            <div id="gsi-overlay-btn" />
-            {error ? (
-              <Text style={{ marginTop: 16, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
-            ) : null}
-          </div>
-        </div>
-      )}
-
       {/* ════ EMAIL SIGN-UP FORM ════ */}
       {phase === 'emailForm' && (
         <Animated.View style={{
@@ -1811,7 +1807,7 @@ function BouncingArrow() {
 export default function HomeScreen() {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && windowWidth > 1024;
-  const uiScale = windowWidth / 1024;
+  const uiScale = Math.min(windowWidth / 1024, 1.1);
   const auth = useAuth();
 
   // Three.js ready gate
@@ -1841,6 +1837,7 @@ export default function HomeScreen() {
   // Precise user location (set by SupportIntake location question)
   const [mapLocation, setMapLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [mapZoom, setMapZoom] = useState(11);
+  const [mapTilt, setMapTilt] = useState(0);
   const [mapBlurVisible, setMapBlurVisible] = useState(true);
   const [showClientTabs, setShowClientTabs] = useState(false);
   const intakeFade = useRef(new Animated.Value(1)).current;
@@ -1849,10 +1846,17 @@ export default function HomeScreen() {
   const quadrantProgressRef = useRef(0);
   const topPanelProgressRef = useRef(0);
 
-  // If user is logged in, show dashboard (employees only — clients stay on Screen 2)
+  // If user is logged in, show appropriate screen
   useEffect(() => {
     if (auth.user && auth.userType === 'employee') {
       setCurrentScreen('dashboard');
+    } else if (auth.user && auth.userType === 'client') {
+      // Returning client — skip hero/pitch, go straight to client dashboard
+      translateY.setValue(-windowHeight);
+      setCurrentScreen('intake');
+      setShowClientTabs(true);
+      setMapBlurVisible(false);
+      intakeFade.setValue(0);
     }
   }, [auth.user, auth.userType]);
 
@@ -1867,9 +1871,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (typingDone) {
       Animated.timing(buttonFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-      if (isDesktop) {
-        Animated.timing(logoFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-      }
+      Animated.timing(logoFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     }
   }, [typingDone]);
 
@@ -1892,6 +1894,7 @@ export default function HomeScreen() {
       if (location) {
         setMapLocation(location);
         setMapZoom(15);
+        setMapTilt(45);
       }
       setShowClientTabs(true);
     });
@@ -2007,7 +2010,7 @@ export default function HomeScreen() {
               accessible={false}
             >
               <ThreeBackground onReady={() => setThreeReady(true)} paused={currentScreen !== 'hero'} />
-              <Animated.View style={[styles.screen1Content, { opacity: appFade, paddingBottom: windowWidth < 600 ? '5%' : '13.5%' }]}>
+              <Animated.View style={[styles.screen1Content, { opacity: appFade, paddingBottom: windowWidth < 600 ? '5%' : windowWidth > 1024 ? '5%' : '13.5%' }]}>
                 <FlagHeading onFadeComplete={() => setHeadingDone(true)} scale={uiScale} />
                 <View style={styles.subtitleContainer}>
                   <TypewriterText
@@ -2027,19 +2030,29 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                 </View>
-                {isDesktop && (
-                  <Animated.View style={[styles.storeLogos, { opacity: logoFade, gap: 36 * uiScale, marginTop: 30 * uiScale }]}>
-                    <div aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 384 512" width="${66 * uiScale}" height="${66 * uiScale}" fill="rgba(255,255,255,0.5)"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>` }} />
-                    <div aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 24 24" width="${66 * uiScale}" height="${66 * uiScale}" fill="rgba(255,255,255,0.5)"><path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8C2.67 8 2 8.67 2 9.5v7c0 .83.67 1.5 1.5 1.5S5 17.33 5 16.5v-7C5 8.67 4.33 8 3.5 8zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48A5.84 5.84 0 0 0 12 1c-.96 0-1.86.23-2.66.63L7.85.15c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.31 1.31A5.983 5.983 0 0 0 6 7h12c0-2.21-1.2-4.15-2.97-5.18-.15-.09-.17-.26-.5.16zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>` }} />
+                <Animated.View style={[styles.storeLogos, { opacity: logoFade, gap: 36 * uiScale, marginTop: 30 * uiScale }]}>
+                    <Pressable onPress={() => {
+                      const ua = navigator.userAgent || '';
+                      if (/iPhone|iPad|iPod/.test(ua)) {
+                        window.open('https://apps.apple.com/app/asap/id0000000000', '_blank');
+                      } else {
+                        handleHelpPress();
+                      }
+                    }} style={{ cursor: 'pointer' } as any}>
+                      <div aria-label="Download on the App Store" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 384 512" width="${66 * uiScale}" height="${66 * uiScale}" fill="rgba(255,255,255,0.5)"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>` }} />
+                    </Pressable>
+                    <Pressable onPress={() => {
+                      const ua = navigator.userAgent || '';
+                      if (/Android/.test(ua)) {
+                        window.open('https://play.google.com/store/apps/details?id=com.asap.app', '_blank');
+                      } else {
+                        handleHelpPress();
+                      }
+                    }} style={{ cursor: 'pointer' } as any}>
+                      <div aria-label="Get it on Google Play" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 24 24" width="${66 * uiScale}" height="${66 * uiScale}" fill="rgba(255,255,255,0.5)"><path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8C2.67 8 2 8.67 2 9.5v7c0 .83.67 1.5 1.5 1.5S5 17.33 5 16.5v-7C5 8.67 4.33 8 3.5 8zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48A5.84 5.84 0 0 0 12 1c-.96 0-1.86.23-2.66.63L7.85.15c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.31 1.31A5.983 5.983 0 0 0 6 7h12c0-2.21-1.2-4.15-2.97-5.18-.15-.09-.17-.26-.5.16zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>` }} />
+                    </Pressable>
                   </Animated.View>
-                )}
               </Animated.View>
-              {!isDesktop && (
-                <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
-                  <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
-                  <BouncingArrow />
-                </Animated.View>
-              )}
             </Pressable>
 
             {/* ====== SCREEN 2 — Support Intake + Account Creation ====== */}
@@ -2049,7 +2062,7 @@ export default function HomeScreen() {
                 <div style={{
                   position: 'absolute' as const, inset: 0, zIndex: 0,
                 }}>
-                  <Screen2Map location={mapLocation} zoom={mapZoom} />
+                  <Screen2Map location={mapLocation} zoom={mapZoom} tilt={mapTilt} interactive={showClientTabs} />
                   <div style={{
                     position: 'absolute' as const, inset: 0,
                     background: 'rgba(33, 33, 33, 0.82)',

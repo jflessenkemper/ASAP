@@ -1,0 +1,51 @@
+name: Build & Deploy Test Apps
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  # ── Send an OTA update for JS-only changes (instant, no rebuild) ──
+  update:
+    name: EAS Update (OTA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: eas update --branch preview --message "${{ github.event.head_commit.message }}"
+
+  # ── Full native builds (iOS + Android) for internal testing ──
+  build:
+    name: EAS Build (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [ios, android]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: eas build --platform ${{ matrix.platform }} --profile preview --non-interactive

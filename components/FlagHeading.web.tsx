@@ -50,7 +50,26 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
     img.onload = () => {
       if (cancelled) return;
       const srcCtx = srcCanvas.getContext('2d')!;
-      srcCtx.drawImage(img, 0, 0, flagW, flagH);
+
+      // Draw flag at native 2:1 aspect ratio using "cover" mode
+      // so the Union Jack and stars appear at natural scale
+      const FLAG_ASPECT = 2; // Australian flag width:height = 2:1
+      const canvasAspect = flagW / flagH;
+      let drawW: number, drawH: number, drawX: number, drawY: number;
+      if (canvasAspect > FLAG_ASPECT) {
+        // Canvas is wider than flag — match width, crop top/bottom
+        drawW = flagW;
+        drawH = flagW / FLAG_ASPECT;
+        drawX = 0;
+        drawY = (flagH - drawH) / 2;
+      } else {
+        // Canvas is taller than flag — match height, crop sides
+        drawH = flagH;
+        drawW = flagH * FLAG_ASPECT;
+        drawX = (flagW - drawW) / 2;
+        drawY = 0;
+      }
+      srcCtx.drawImage(img, drawX, drawY, drawW, drawH);
 
       const srcData = srcCtx.getImageData(0, 0, flagW, flagH);
       const src = srcData.data;
@@ -74,15 +93,13 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
           const nx = x / flagW;
           const wave = prefersReduced ? 0 : (Math.sin(nx * 10.24 + t * 1.4) * (flagH * 0.056) + Math.sin(nx * 4.096 - t * 0.9) * (flagH * 0.031)) | 0;
           for (let y = 0; y < flagH; y++) {
-            const srcY = y + wave;
-            if (srcY >= 0 && srcY < flagH) {
-              const dstIdx = (y * flagW + x) << 2;
-              const srcIdx = (srcY * flagW + x) << 2;
-              dst[dstIdx] = src[srcIdx];
-              dst[dstIdx + 1] = src[srcIdx + 1];
-              dst[dstIdx + 2] = src[srcIdx + 2];
-              dst[dstIdx + 3] = src[srcIdx + 3];
-            }
+            const srcY = Math.max(0, Math.min(flagH - 1, y + wave));
+            const dstIdx = (y * flagW + x) << 2;
+            const srcIdx = (srcY * flagW + x) << 2;
+            dst[dstIdx] = src[srcIdx];
+            dst[dstIdx + 1] = src[srcIdx + 1];
+            dst[dstIdx + 2] = src[srcIdx + 2];
+            dst[dstIdx + 3] = src[srcIdx + 3];
           }
         }
         waveCtx.putImageData(waveImage, 0, 0);
@@ -139,7 +156,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
 
   return (
     <View style={styles.container} accessibilityRole="header" accessibilityLabel="ASAP">
-      <div style={{ position: 'relative' as const }}>
+      <div style={{ position: 'relative' as const, display: 'inline-block' as const }}>
           {/* Invisible text to size the container */}
           <div
             aria-hidden="true"

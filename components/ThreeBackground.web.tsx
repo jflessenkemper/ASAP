@@ -300,7 +300,9 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
       const vFov = (camera.fov * Math.PI) / 180;
       const visibleHeight = 2 * Math.tan(vFov / 2) * dist;
       const visibleWidth = visibleHeight * camera.aspect;
-      const planeW = visibleWidth * 0.9;
+      // Cap the model size on widescreen so it doesn't dominate the viewport
+      const widthFraction = camera.aspect > 1.4 ? 0.45 : 0.9;
+      const planeW = visibleWidth * widthFraction;
       const planeH = planeW / ausSvgAspect;
       const offsetY = -visibleHeight * 0.02;
       ausPlane.geometry.dispose();
