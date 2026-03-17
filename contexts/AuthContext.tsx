@@ -10,6 +10,7 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   socialLogin: (provider: 'apple' | 'google', idToken: string, firstName?: string, lastName?: string) => Promise<void>;
+  emailSignup: (firstName: string, lastName: string, email: string) => Promise<void>;
   loginEmployee: (username: string, password: string) => Promise<{ employee_id: string }>;
   verifyEmployee2FA: (employee_id: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -49,6 +50,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
   }, []);
 
+  const emailSignup = useCallback(async (firstName: string, lastName: string, email: string) => {
+    const res = await api.emailSignup(firstName, lastName, email);
+    api.setToken(res.token);
+    setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
+  }, []);
+
   const loginEmployee = useCallback(async (username: string, password: string) => {
     const res = await api.loginEmployee(username, password);
     return { employee_id: res.employee_id };
@@ -70,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{
       ...state,
       socialLogin,
+      emailSignup,
       loginEmployee,
       verifyEmployee2FA,
       logout,

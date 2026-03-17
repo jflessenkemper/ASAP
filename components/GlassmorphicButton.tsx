@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Text,
   StyleSheet,
@@ -14,7 +14,7 @@ interface GlassmorphicButtonProps {
   onPress: () => void;
 }
 
-function GlassContent({ label }: { label: string }) {
+function GlassContent({ label, pressed }: { label: string; pressed: boolean }) {
   if (Platform.OS === 'web') {
     return (
       <View
@@ -27,26 +27,13 @@ function GlassContent({ label }: { label: string }) {
         ]}
       >
         <Text style={styles.label}>{label}</Text>
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute' as const,
-            top: 0,
-            left: '-100%',
-            width: '50%',
-            height: '100%',
-            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent)',
-            animation: 'glass-shine 8s ease-in-out infinite',
-            pointerEvents: 'none' as const,
-          }}
-        />
         <style>{`
-          @keyframes glass-shine {
-            0% { left: -100%; }
-            100% { left: 200%; }
+          .dive-in-wrap {
+            border-radius: 10px;
+            transition: box-shadow 0.2s;
           }
-          @media (prefers-reduced-motion: reduce) {
-            @keyframes glass-shine { 0%, 100% { left: -100%; } }
+          .dive-in-wrap.pressed {
+            box-shadow: 0 0 10px rgba(200, 200, 200, 0.2), 0 0 20px rgba(200, 200, 200, 0.08);
           }
         `}</style>
       </View>
@@ -64,16 +51,21 @@ export default function GlassmorphicButton({
   label,
   onPress,
 }: GlassmorphicButtonProps) {
+  const [pressed, setPressed] = useState(false);
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       style={styles.pressable}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <View style={styles.borderWrap}>
-        <GlassContent label={label} />
-      </View>
+      <div className={`dive-in-wrap${pressed ? ' pressed' : ''}`}>
+        <View style={styles.borderWrap}>
+          <GlassContent label={label} pressed={pressed} />
+        </View>
+      </div>
     </Pressable>
   );
 }

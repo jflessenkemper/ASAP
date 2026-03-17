@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
@@ -220,34 +220,69 @@ function PlaceholderTab({ name }: { name: string }) {
 
 export default function ClientDashboard() {
   const auth = useAuth();
-  const [activeTab, setActiveTab] = useState<TabName>('Jobs');
+  const [activeTab, setActiveTab] = useState<TabName | null>(null);
   const fadeIn = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(0)).current;
+  const { height: vh } = useWindowDimensions();
+  const SHEET_HEIGHT = vh * 0.80;
 
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, []);
 
+  const openTab = (tab: TabName) => {
+    if (activeTab === tab) {
+      // Close
+      Animated.timing(sheetAnim, { toValue: 0, duration: 300, useNativeDriver: false }).start(() => {
+        setActiveTab(null);
+      });
+    } else {
+      setActiveTab(tab);
+      Animated.timing(sheetAnim, { toValue: 1, duration: 350, useNativeDriver: false }).start();
+    }
+  };
+
+  const sheetTranslate = sheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [SHEET_HEIGHT, 0],
+  });
+
   return (
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">{activeTab}</Text>
-        <Pressable onPress={async () => { await auth.logout(); if (typeof window !== 'undefined') window.location.reload(); }} style={styles.logoutBtn} accessibilityRole="button" accessibilityLabel="Logout">
-          <Text style={styles.logoutText}>Logout</Text>
-        </Pressable>
+      {/* Bottom Sheet Panel */}
+      {activeTab && (
+        <Animated.View style={[styles.sheet, {
+          height: SHEET_HEIGHT,
+          transform: [{ translateY: sheetTranslate }],
+        }]}>
+          {/* Glass header inside sheet */}
+          <View style={styles.sheetHeader}>
+            <Text style={styles.title} accessibilityRole="header">{activeTab}</Text>
+            <Pressable onPress={async () => { await auth.logout(); if (typeof window !== 'undefined') window.location.reload(); }} style={styles.logoutBtn} accessibilityRole="button" accessibilityLabel="Logout">
+              <Text style={styles.logoutText}>Logout</Text>
+            </Pressable>
+          </View>
+          {/* Tab Content */}
+          <View style={styles.tabContent}>
+            {activeTab === 'Jobs' ? <JobsTab /> : <PlaceholderTab name={activeTab} />}
+          </View>
+        </Animated.View>
+      )}
+
+      {/* Gradient fade at bottom — sits above content, below tab bar */}
+      <View style={styles.bottomFade} pointerEvents="none">
+        <View style={{
+          height: 60,
+          background: `linear-gradient(to bottom, transparent, ${COLORS.background})`,
+        } as any} />
       </View>
 
-      {/* Tab Content */}
-      <View style={styles.tabContent}>
-        {activeTab === 'Jobs' ? <JobsTab /> : <PlaceholderTab name={activeTab} />}
-      </View>
-
-      {/* Bottom Tab Bar */}
+      {/* Bottom Tab Bar — always visible */}
       <View style={styles.tabBar} accessibilityRole="tablist">
         {(['Jobs', 'Fuel', 'Food', 'Goods', 'Services'] as TabName[]).map(tab => (
           <Pressable
             key={tab}
-            onPress={() => setActiveTab(tab)}
+            onPress={() => openTab(tab)}
             style={[styles.tabItem, activeTab === tab && styles.tabItemActive]}
             accessibilityRole="tab"
             accessibilityLabel={`${tab} tab`}
@@ -265,7 +300,25 @@ export default function ClientDashboard() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 56,
+    backgroundColor: 'rgba(30, 30, 30, 0.88)',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -292,6 +345,13 @@ const styles = StyleSheet.create({
   },
   logoutText: { fontFamily: FONTS.regular, color: COLORS.text, fontSize: 14, letterSpacing: 1 },
   tabContent: { flex: 1 },
+  bottomFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 56,
+    zIndex: 10,
+  },
   scroll: { flex: 1 },
   scrollContent: { padding: SPACING.lg, paddingBottom: 100 },
 

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { AUSTRALIAN_FLAG_SVG } from '../assets/images/australian-flag';
 import { FONTS } from '../constants/theme';
@@ -9,15 +9,150 @@ interface FlagHeadingProps {
 }
 
 export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingProps) {
-  const flagDataUri = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(AUSTRALIAN_FLAG_SVG)))}`;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rafRef = useRef(0);
 
   useEffect(() => {
     onFadeComplete?.();
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !canvasRef.current) return;
+
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d')!;
+
+    // Match display size to CSS size
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+
+    const W = rect.width;
+    const H = rect.height;
+    const fontSize = 260 * scale;
+
+    // Source flag image
+    const flagW = 512;
+    const flagH = 320;
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = flagW;
+    srcCanvas.height = flagH;
+
+    const img = new Image();
+    const dataUri = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(AUSTRALIAN_FLAG_SVG)))}`;
+    let cancelled = false;
+    img.onload = () => {
+      if (cancelled) return;
+      const srcCtx = srcCanvas.getContext('2d')!;
+      srcCtx.drawImage(img, 0, 0, flagW, flagH);
+
+      const srcData = srcCtx.getImageData(0, 0, flagW, flagH);
+      const src = srcData.data;
+
+      // Pre-compute waved frames into an offscreen canvas
+      const waveCanvas = document.createElement('canvas');
+      waveCanvas.width = flagW;
+      waveCanvas.height = flagH;
+      const waveCtx = waveCanvas.getContext('2d')!;
+      const waveImage = waveCtx.createImageData(flagW, flagH);
+      const dst = waveImage.data;
+
+      const drawFrame = (t: number) => {
+        if (cancelled || !canvasRef.current) return;
+        // Clear
+        ctx.clearRect(0, 0, W, H);
+
+        // 1. Draw waved flag into offscreen canvas
+        dst.fill(0);
+        for (let x = 0; x < flagW; x++) {
+          const wave = prefersReduced ? 0 : (Math.sin(x * 0.02 + t * 1.4) * 18 + Math.sin(x * 0.008 - t * 0.9) * 10) | 0;
+          for (let y = 0; y < flagH; y++) {
+            const srcY = y + wave;
+            if (srcY >= 0 && srcY < flagH) {
+              const dstIdx = (y * flagW + x) << 2;
+              const srcIdx = (srcY * flagW + x) << 2;
+              dst[dstIdx] = src[srcIdx];
+              dst[dstIdx + 1] = src[srcIdx + 1];
+              dst[dstIdx + 2] = src[srcIdx + 2];
+              dst[dstIdx + 3] = src[srcIdx + 3];
+            }
+          }
+        }
+        waveCtx.putImageData(waveImage, 0, 0);
+
+        // 2. Draw the flag stretched to fill the text bounding box
+        ctx.save();
+        ctx.font = `700 italic ${fontSize}px ${FONTS.boldItalic}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        (ctx as any).letterSpacing = `${14 * scale}px`;
+
+        // Use text as a clip mask — draw flag only inside the letters
+        ctx.beginPath();
+        // fillText doesn't create a path, so we use destination-in compositing
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000';
+        ctx.fillText('ASAP', W / 2, H / 2);
+
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.drawImage(waveCanvas, 0, 0, flagW, flagH, 0, 0, W, H);
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.restore();
+      };
+
+      if (prefersReduced) {
+        drawFrame(0);
+        return;
+      }
+
+      const startTime = performance.now();
+      let lastFrame = 0;
+
+      const animate = (now: number) => {
+        if (cancelled) return;
+        if (now - lastFrame < 55) {
+          rafRef.current = requestAnimationFrame(animate);
+          return;
+        }
+        lastFrame = now;
+        drawFrame((now - startTime) / 1000);
+        if (!cancelled) rafRef.current = requestAnimationFrame(animate);
+      };
+
+      rafRef.current = requestAnimationFrame(animate);
+    };
+    img.src = dataUri;
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafRef.current);
+    };
+  }, [scale]);
+
   return (
     <View style={styles.container} accessibilityRole="header" accessibilityLabel="ASAP">
       <div style={{ position: 'relative' as const }}>
+          {/* Invisible text to size the container */}
+          <div
+            aria-hidden="true"
+            style={{
+              fontFamily: FONTS.boldItalic,
+              fontSize: 260 * scale,
+              fontWeight: 700,
+              fontStyle: 'italic',
+              letterSpacing: 14 * scale,
+              textAlign: 'center' as const,
+              lineHeight: 1.1,
+              visibility: 'hidden' as const,
+              userSelect: 'none' as const,
+            }}
+          >
+            ASAP
+          </div>
           {/* 3D shadow layers behind */}
           <div
             className="flag-heading-shadow"
@@ -25,48 +160,36 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
             style={{
               position: 'absolute' as const,
               inset: 0,
+              top: -16 * scale,
               fontFamily: FONTS.boldItalic,
-              fontSize: 215 * scale,
+              fontSize: 260 * scale,
               fontWeight: 700,
               fontStyle: 'italic',
-              letterSpacing: 12 * scale,
+              letterSpacing: 14 * scale,
               textAlign: 'center' as const,
               lineHeight: 1.1,
               color: 'transparent',
               userSelect: 'none' as const,
               pointerEvents: 'none' as const,
               textShadow:
-                `${1.275 * scale}px ${1.275 * scale}px 0 #0d0d0d, ${2.55 * scale}px ${2.55 * scale}px 0 #0d0d0d, ${3.825 * scale}px ${3.825 * scale}px 0 #0d0d0d, ${5.1 * scale}px ${5.1 * scale}px 0 #0d0d0d`,
+                `${1.5 * scale}px ${1.5 * scale}px 0 #0d0d0d, ${3 * scale}px ${3 * scale}px 0 #0d0d0d, ${4.5 * scale}px ${4.5 * scale}px 0 #0d0d0d, ${6 * scale}px ${6 * scale}px 0 #0d0d0d`,
               WebkitTextStroke: '0px transparent',
             }}
           >
             ASAP
           </div>
-          {/* Main flag-textured text on top */}
-          <div
+          {/* Canvas rendered directly — no URL swapping, zero flicker */}
+          <canvas
+            ref={canvasRef}
             aria-hidden="true"
             style={{
-              position: 'relative' as const,
-              fontFamily: FONTS.boldItalic,
-              fontSize: 215 * scale,
-              fontWeight: 700,
-              fontStyle: 'italic',
-              letterSpacing: 12 * scale,
-              textAlign: 'center' as const,
-              backgroundImage: `url("${flagDataUri}")`,
-              backgroundSize: '117.625%',
-              backgroundPosition: 'center',
-              backgroundRepeat: 'no-repeat',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-              color: 'transparent',
-              lineHeight: 1.1,
-              userSelect: 'none',
+              position: 'absolute' as const,
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none' as const,
             }}
-          >
-            ASAP
-          </div>
+          />
           <style>{`
             .flag-heading-shadow {
               -webkit-text-fill-color: #0d0d0d;

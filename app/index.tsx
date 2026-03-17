@@ -26,6 +26,13 @@ const EMP_PANEL_SEQUENCE = ['TL', 'TR', 'BR', 'BL'] as const;
 
 const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
 
+// Detect Apple device (iOS, iPad, Mac) for MapKit JS
+const isAppleDevice = typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+
+// API base for MapKit token endpoint
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && window.location?.origin !== 'http://localhost:8081' ? '' : 'http://localhost:3001');
+
 // ─── Dark-mode map styles (shared with MapTab) ───
 const DARK_MAP_STYLE = [
   { elementType: 'geometry', stylers: [{ color: '#212121' }] },
@@ -231,33 +238,225 @@ function PitchMap({ opacity, lat, lng }: { opacity: Animated.Value; lat: number;
   );
 }
 
+// ─── Screen 2 Background Map: dark-mode Apple Maps (Apple devices) or Google Maps ───
+function Screen2Map({ location, zoom = 11 }: { location?: { lat: number; lng: number } | null; zoom?: number }) {
+  const mapDivRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<any>(null);
+  const [useApple, setUseApple] = useState(false);
+
+  // ── Apple MapKit JS ──
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isAppleDevice) return;
+
+    const initAppleMap = async () => {
+      const mapkit = (window as any).mapkit;
+      if (!mapkit || !mapDivRef.current || mapRef.current) return;
+
+      // Fetch token from server
+      try {
+        const res = await fetch(`${API_BASE}/api/mapkit/token`);
+        if (!res.ok) return; // Fall back to Google Maps
+        const { token } = await res.json();
+
+        mapkit.init({ authorizationCallback: (done: (token: string) => void) => done(token) });
+
+        const center = location
+          ? new mapkit.Coordinate(location.lat, location.lng)
+          : new mapkit.Coordinate(-33.8688, 151.2093);
+
+        const map = new mapkit.Map(mapDivRef.current, {
+          center,
+          colorScheme: mapkit.Map.ColorSchemes.Dark,
+          mapType: mapkit.Map.MapTypes.Standard,
+          showsCompass: mapkit.FeatureVisibility.Hidden,
+          showsZoomControl: false,
+          showsMapTypeControl: false,
+          isScrollEnabled: false,
+          isZoomEnabled: false,
+          isRotateEnabled: false,
+          showsPointsOfInterest: true,
+        });
+        map.setCameraDistanceAnimated(50000); // ~zoom 11 equivalent
+        mapRef.current = map;
+        setUseApple(true);
+
+        // IP geolocation fallback
+        if (!location) {
+          fetch('https://ipapi.co/json/')
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+              if (data?.latitude && data?.longitude && mapRef.current) {
+                mapRef.current.setCenterAnimated(
+                  new mapkit.Coordinate(data.latitude, data.longitude)
+                );
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // MapKit token failed — fall back to Google Maps
+      }
+    };
+
+    // Load MapKit JS if not already loaded
+    if ((window as any).mapkit) {
+      initAppleMap();
+    } else {
+      const existing = document.querySelector('script[src*="cdn.apple-mapkit.com"]');
+      if (existing) {
+        existing.addEventListener('load', () => initAppleMap());
+        if ((window as any).mapkit) initAppleMap();
+      } else {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js';
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+        script.onload = () => initAppleMap();
+        document.head.appendChild(script);
+      }
+    }
+  }, []);
+
+  // ── Google Maps fallback (non-Apple or if MapKit token unavailable) ──
+  useEffect(() => {
+    if (typeof window === 'undefined' || mapRef.current) return;
+    // On Apple devices, wait a moment for MapKit to try first
+    const delay = isAppleDevice ? 2000 : 0;
+    const timer = setTimeout(() => {
+      if (mapRef.current) return; // Apple Maps succeeded
+      initGoogleMap();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const initGoogleMap = () => {
+    // Inject CSS to hide Google Maps branding / controls
+    const styleId = 'screen2-map-hide-ui';
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement('style');
+      style.id = styleId;
+      style.textContent = [
+        '.screen2-map .gm-style-cc { display:none!important }',
+        '.screen2-map .gmnoprint { display:none!important }',
+        '.screen2-map a[href*="maps.google.com"] { display:none!important }',
+        '.screen2-map a[title="Open this area in Google Maps (opens a new window)"] { display:none!important }',
+        '.screen2-map .gm-style > div > a { display:none!important }',
+        '.screen2-map .gm-style iframe + div { display:none!important }',
+      ].join('\n');
+      document.head.appendChild(style);
+    }
+
+    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
+    if (!apiKey) return;
+
+    const init = () => {
+      const google = (window as any).google;
+      if (!google?.maps || !mapDivRef.current || mapRef.current) return;
+      mapRef.current = new google.maps.Map(mapDivRef.current, {
+        center: location || { lat: -33.8688, lng: 151.2093 },
+        zoom,
+        disableDefaultUI: true,
+        styles: DARK_MAP_STYLE,
+        gestureHandling: 'none',
+        keyboardShortcuts: false,
+      });
+      if (!location) {
+        fetch('https://ipapi.co/json/')
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (data?.latitude && data?.longitude && mapRef.current) {
+              mapRef.current.panTo({ lat: data.latitude, lng: data.longitude });
+            }
+          })
+          .catch(() => {});
+      }
+    };
+
+    if ((window as any).google?.maps) {
+      init();
+    } else {
+      const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+      if (existing) {
+        existing.addEventListener('load', init);
+        if ((window as any).google?.maps) init();
+      } else {
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+        script.async = true;
+        script.onload = init;
+        document.head.appendChild(script);
+      }
+    }
+  };
+
+  // Pan to precise location when it changes
+  useEffect(() => {
+    if (!location || !mapRef.current) return;
+    if (useApple) {
+      const mapkit = (window as any).mapkit;
+      if (mapkit) {
+        mapRef.current.setCenterAnimated(
+          new mapkit.Coordinate(location.lat, location.lng)
+        );
+      }
+    } else {
+      mapRef.current.panTo(location);
+    }
+  }, [location, useApple]);
+
+  // Update zoom level when it changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+    if (useApple) {
+      // Apple Maps: approximate zoom via camera distance
+      const dist = Math.max(500, 50000 / Math.pow(2, zoom - 11));
+      mapRef.current.setCameraDistanceAnimated(dist);
+    } else {
+      mapRef.current.setZoom(zoom);
+    }
+  }, [zoom, useApple]);
+
+  return (
+    <div
+      className="screen2-map"
+      ref={mapDivRef}
+      style={{
+        position: 'absolute' as const,
+        inset: 0,
+        width: '100%',
+        height: '100%',
+      }}
+    />
+  );
+}
+
 // ─── 3D Orbit Cloud: flat horizontal rings viewed from above ───
 const ORBIT_TILT = 72; // degrees — shared tilt so all rings are in the same horizontal plane
 const ORBIT_RINGS = [
   {
     // Ring 1: major job categories
     items: ['💻 Tech Support','🚗 Car Servicing','🌿 Gardening','🔧 Plumbing','⚡ Electrical','🏠 Cleaning'],
-    radius: 115, period: 24, fontSize: 16, baseOpacity: 1.0,
+    radius: 85, period: 24, fontSize: 16, baseOpacity: 1.0,
     color: 'rgba(255,255,255,0.9)', bg: 'rgba(255,255,255,0.10)',
     border: 'rgba(255,255,255,0.18)', pad: '6px 14px', br: 12,
   },
   {
     // Ring 2: specific jobs within those categories
     items: ['PC Repair','Battery Replace','Tree Trimming','Tap Repair','Light Install','Deep Clean','Wall Touch-up','Furniture Assembly','Appliance Fix','Brake Service','Hedge Cutting'],
-    radius: 200, period: -36, fontSize: 14, baseOpacity: 0.75,
+    radius: 150, period: -36, fontSize: 14, baseOpacity: 0.9,
     color: 'rgba(255,255,255,0.7)', bg: 'rgba(255,255,255,0.07)',
     border: 'rgba(255,255,255,0.12)', pad: '5px 12px', br: 10,
   },
   {
     // Ring 3: more specific sub-jobs
     items: ['Wi-Fi Setup','Tyre Change','Lawn Mowing','Drain Unblock','Rewiring','Window Wash','Deck Staining','Heavy Lifting','Door Hinge Fix','TV Mounting','Gutter Clean','Pest Control','Oil Change','Fence Repair','Oven Clean','Sprinkler Install','Tile Grouting','Pressure Wash'],
-    radius: 280, period: 50, fontSize: 12, baseOpacity: 0.5,
+    radius: 210, period: 50, fontSize: 12, baseOpacity: 0.75,
     color: 'rgba(255,255,255,0.5)', bg: 'rgba(255,255,255,0.05)',
     border: 'rgba(255,255,255,0.09)', pad: '4px 10px', br: 8,
   },
 ];
 
-const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentColor = '#4CAF50' }: { opacity: Animated.Value; scale?: number; accentColor?: string }) {
+const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentColor = '#4CAF50', containerWidth }: { opacity: Animated.Value; scale?: number; accentColor?: string; containerWidth?: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
   const labelsRef = useRef<HTMLDivElement[]>([]);
@@ -383,7 +582,8 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
 
   let refIdx = 0;
 
-  const size = 660 * scale;
+  const rawSize = 660 * scale;
+  const size = containerWidth ? Math.min(rawSize, containerWidth - 16) : rawSize;
 
   return (
     <Animated.View style={{
@@ -401,12 +601,12 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
           position: 'absolute' as const,
           left: '50%', top: '50%',
           transform: `translate(-50%, -50%) scale(${scale})`,
-          fontFamily: FONTS.bold, fontSize: 18, color: '#FFFFFF',
+          fontFamily: 'Arial, sans-serif', fontWeight: 'bold' as const, fontSize: 18, color: '#FFFFFF',
           backgroundColor: accentColor,
           border: `2px solid ${accentColor}`,
           borderRadius: 18, padding: '7px 20px',
           whiteSpace: 'nowrap' as const,
-          zIndex: 50,
+          zIndex: 100,
           boxShadow: `0 0 0 3px ${accentColor}44`,
         }}>JOBS</div>
 
@@ -445,10 +645,12 @@ function SupportIntake({
   visible,
   onComplete,
   onBack,
+  onLocationUpdate,
 }: {
   visible: boolean;
-  onComplete: () => void;
+  onComplete: (location?: { lat: number; lng: number } | null) => void;
   onBack: () => void;
+  onLocationUpdate?: (loc: { lat: number; lng: number }) => void;
 }) {
   const auth = useAuth();
   const { height: vh, width: vw } = useWindowDimensions();
@@ -472,28 +674,84 @@ function SupportIntake({
   const [pitchDone, setPitchDone] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const buttonsFade = useRef(new Animated.Value(0)).current;
-  const pitchText = 'Would you like to know the best prices on Fuel ⛽, Food 🍔, Goods 📦, and Services 🔧 in your local area?';
+  const pitchText = 'Would you like to know the Best Prices on Fuel ⛽, Food 🍔, Goods 📦, and Services 🔧 in your local area?';
 
   // ── Multi-question pitch flow ──
-  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'signin'>('q1');
-  const q2Text = 'Do you need assistance now or in the future with...';
+  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'q3' | 'q3yes' | 'signin'>('q1');
+  const q2Text = 'Do you need Help now or in the future with the following...';
+  const q3Text = 'Sign up to get Access to...';
+  const q3Points = [
+    '📍 Personalised recommendations for your area',
+    '🔧 Vetted local service providers on demand',
+    '⛽ Real-time fuel price comparisons nearby',
+    '📦 Best prices on goods & essentials',
+    '🍔 Exclusive deals on food & dining',
+  ];
   const [q2CharIndex, setQ2CharIndex] = useState(0);
   const [q2Done, setQ2Done] = useState(false);
+  const [q3CharIndex, setQ3CharIndex] = useState(0);
+  const [q3Done, setQ3Done] = useState(false);
   const q1Fade = useRef(new Animated.Value(1)).current;
   const mapFade = useRef(new Animated.Value(0)).current;
+  const [preciseLocation, setPreciseLocation] = useState<{ lat: number; lng: number } | null>(null);
   const q2ButtonsFade = useRef(new Animated.Value(0)).current;
+  const q3ButtonsFade = useRef(new Animated.Value(0)).current;
   const topicCloudFade = useRef(new Animated.Value(0)).current;
   const q2Fade = useRef(new Animated.Value(0)).current;
+  const q3Fade = useRef(new Animated.Value(0)).current;
   const signInFade = useRef(new Animated.Value(0)).current;
 
-  // ── Phase: 'pitch' or 'loggingIn' ──
-  const [phase, setPhase] = useState<'pitch' | 'loggingIn'>('pitch');
+  // ── Phase: 'pitch' or 'loggingIn' or 'emailForm' ──
+  const [phase, setPhase] = useState<'pitch' | 'loggingIn' | 'emailForm'>('pitch');
   const pitchFade = useRef(new Animated.Value(1)).current;
   const loggingInFade = useRef(new Animated.Value(0)).current;
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [loggingInDots, setLoggingInDots] = useState('');
+
+  // ── Google sign-in mini browser overlay ──
+  const [showGoogleOverlay, setShowGoogleOverlay] = useState(false);
+  const gsiBtnRef = useRef<HTMLDivElement | null>(null);
+
+  // ── Email sign-up form fields ──
+  const [emailFormFirstName, setEmailFormFirstName] = useState('');
+  const [emailFormLastName, setEmailFormLastName] = useState('');
+  const [emailFormEmail, setEmailFormEmail] = useState('');
+  const emailFormFade = useRef(new Animated.Value(0)).current;
+
+  // ── Interval refs for tap-to-skip ──
+  const greetingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pitchIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pitchDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const q2IntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const q2DelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const q3IntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const q3DelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSkipTypewriter = useCallback(() => {
+    if (!pitchDone && (pitchStep === 'q1' || pitchStep === 'q1yes')) {
+      if (pitchDelayRef.current) clearTimeout(pitchDelayRef.current);
+      if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current);
+      setPitchCharIndex(pitchText.length);
+      setPitchDone(true);
+      return;
+    }
+    if (!q2Done && (pitchStep === 'q2' || pitchStep === 'q2yes')) {
+      if (q2DelayRef.current) clearTimeout(q2DelayRef.current);
+      if (q2IntervalRef.current) clearInterval(q2IntervalRef.current);
+      setQ2CharIndex(q2Text.length);
+      setQ2Done(true);
+      return;
+    }
+    if (!q3Done && (pitchStep === 'q3' || pitchStep === 'q3yes')) {
+      if (q3DelayRef.current) clearTimeout(q3DelayRef.current);
+      if (q3IntervalRef.current) clearInterval(q3IntervalRef.current);
+      setQ3CharIndex(q3Text.length);
+      setQ3Done(true);
+      return;
+    }
+  }, [greetingDone, pitchDone, q2Done, q3Done, pitchStep, totalLength, pitchText.length, q2Text.length, q3Text.length]);
 
   // ── Reset all pitch state (for No press) ──
   const resetPitch = useCallback(() => {
@@ -506,43 +764,48 @@ function SupportIntake({
     setPitchStep('q1');
     setQ2CharIndex(0);
     setQ2Done(false);
+    setQ3CharIndex(0);
+    setQ3Done(false);
+    setQ3PointsVisible(0);
+    q3PointFades.forEach(f => f.setValue(0));
+    setPreciseLocation(null);
     q2ButtonsFade.setValue(0);
+    q3ButtonsFade.setValue(0);
     q1Fade.setValue(1);
     mapFade.setValue(0);
     q2Fade.setValue(0);
+    q3Fade.setValue(0);
     topicCloudFade.setValue(0);
     signInFade.setValue(0);
     pitchFade.setValue(1);
     setError('');
+    setShowGoogleOverlay(false);
+    setEmailFormFirstName('');
+    setEmailFormLastName('');
+    setEmailFormEmail('');
+    emailFormFade.setValue(0);
     onBack();
   }, [onBack]);
 
-  // ── Greeting typewriter ──
+  // ── Greeting — show instantly ──
   useEffect(() => {
     if (!visible) return;
-    setCharIndex(0);
-    let i = 0;
-    const interval = setInterval(() => {
-      i++;
-      setCharIndex(i);
-      if (i >= totalLength) { clearInterval(interval); setGreetingDone(true); }
-    }, 80);
-    return () => clearInterval(interval);
+    setCharIndex(totalLength);
+    setGreetingDone(true);
   }, [visible]);
 
   // ── Pitch typewriter ──
   useEffect(() => {
     if (!greetingDone) return;
-    const delay = setTimeout(() => {
+    pitchDelayRef.current = setTimeout(() => {
       let i = 0;
-      const interval = setInterval(() => {
+      pitchIntervalRef.current = setInterval(() => {
         i++;
         setPitchCharIndex(i);
-        if (i >= pitchText.length) { clearInterval(interval); setPitchDone(true); }
+        if (i >= pitchText.length) { if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current); setPitchDone(true); }
       }, 45);
-      return () => clearInterval(interval);
     }, 400);
-    return () => clearTimeout(delay);
+    return () => { if (pitchDelayRef.current) clearTimeout(pitchDelayRef.current); if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current); };
   }, [greetingDone]);
 
   // ── Request location after Q1 finishes typing ──
@@ -550,28 +813,20 @@ function SupportIntake({
     if (!pitchDone || pitchStep !== 'q1') return;
     // Show buttons immediately
     Animated.timing(buttonsFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-    // Request geolocation — map only appears once we have a position
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => {}, // denied — don't show map
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    } else {
-      // Native: use expo-location
-      (async () => {
-        try {
-          const ExpoLocation = await import('expo-location');
-          const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
-          if (status === 'granted') {
-            const loc = await ExpoLocation.getCurrentPositionAsync({ accuracy: ExpoLocation.Accuracy.Balanced });
-            setUserLocation({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+    // IP-based geolocation (no permission prompt)
+    (async () => {
+      try {
+        const res = await fetch('https://ipapi.co/json/');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.latitude && data.longitude) {
+            setUserLocation({ lat: data.latitude, lng: data.longitude });
+            return;
           }
-        } catch {
-          // denied or error — don't show map
         }
-      })();
-    }
+      } catch {}
+      // Silent fallback — no map shown if IP geolocation fails
+    })();
   }, [pitchDone, pitchStep]);
 
   // ── Fade in map once location is known ──
@@ -587,33 +842,89 @@ function SupportIntake({
     setQ2Done(false);
     q2ButtonsFade.setValue(0);
     Animated.timing(q2Fade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-    const delay = setTimeout(() => {
+    q2DelayRef.current = setTimeout(() => {
       let i = 0;
-      const interval = setInterval(() => {
+      q2IntervalRef.current = setInterval(() => {
         i++;
         setQ2CharIndex(i);
         if (i >= q2Text.length) {
-          clearInterval(interval);
+          if (q2IntervalRef.current) clearInterval(q2IntervalRef.current);
           setQ2Done(true);
         }
       }, 45);
-      return () => clearInterval(interval);
     }, 300);
-    return () => clearTimeout(delay);
+    return () => { if (q2DelayRef.current) clearTimeout(q2DelayRef.current); if (q2IntervalRef.current) clearInterval(q2IntervalRef.current); };
   }, [pitchStep]);
 
-  // ── Show Q2 buttons + topic cloud ──
+  // ── Show Q2 orbit cloud + buttons after typing done ──
   useEffect(() => {
     if (!q2Done) return;
     Animated.timing(topicCloudFade, { toValue: 1, duration: 600, useNativeDriver: true }).start();
     Animated.timing(q2ButtonsFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
   }, [q2Done]);
 
-  // ── Handle Q1 Yes → show "Yes" text, fade out Q1 + map, then Q2 in same spot ──
+  // ── Q3 typewriter ──
+  useEffect(() => {
+    if (pitchStep !== 'q3') return;
+    setQ3CharIndex(0);
+    setQ3Done(false);
+    q3ButtonsFade.setValue(0);
+    Animated.timing(q3Fade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+    q3DelayRef.current = setTimeout(() => {
+      let i = 0;
+      q3IntervalRef.current = setInterval(() => {
+        i++;
+        setQ3CharIndex(i);
+        if (i >= q3Text.length) {
+          if (q3IntervalRef.current) clearInterval(q3IntervalRef.current);
+          setQ3Done(true);
+        }
+      }, 45);
+    }, 300);
+    return () => { if (q3DelayRef.current) clearTimeout(q3DelayRef.current); if (q3IntervalRef.current) clearInterval(q3IntervalRef.current); };
+  }, [pitchStep]);
+
+  // ── Show Q3 bullet points sequentially + buttons after last point ──
+  const [q3PointsVisible, setQ3PointsVisible] = useState(0);
+  const q3PointFades = useRef(q3Points.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (!q3Done) return;
+    let cancelled = false;
+    const showNext = (idx: number) => {
+      if (cancelled || idx >= q3Points.length) {
+        if (!cancelled) {
+          // All points shown — fade in buttons
+          Animated.timing(q3ButtonsFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+        }
+        return;
+      }
+      setTimeout(() => {
+        if (cancelled) return;
+        Animated.timing(q3PointFades[idx], { toValue: 1, duration: 400, useNativeDriver: true }).start();
+        setQ3PointsVisible(idx + 1);
+        showNext(idx + 1);
+      }, 500);
+    };
+    showNext(0);
+    return () => { cancelled = true; };
+  }, [q3Done]);
+
+  // ── Handle Q1 Yes → request location, fade out Q1, then Q2 ──
   const handleYes = () => {
     setPitchStep('q1yes');
     Animated.timing(buttonsFade, { toValue: 0, duration: 400, useNativeDriver: true }).start();
-    // After a beat showing "Yes", fade out Q1 text + map then bring in Q2
+    // Request browser geolocation
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setPreciseLocation(loc);
+          onLocationUpdate?.(loc);
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
     setTimeout(() => {
       Animated.parallel([
         Animated.timing(q1Fade, { toValue: 0, duration: 500, useNativeDriver: true }),
@@ -629,23 +940,39 @@ function SupportIntake({
     resetPitch();
   };
 
-  // ── Handle Q2 Yes → show "Yes", fade out Q2 + cloud, then sign-in ──
+  // ── Handle Q2 Yes → show "Yes", fade out Q2 + cloud, then Q3 ──
   const handleQ2Yes = () => {
     setPitchStep('q2yes');
-    Animated.parallel([
-      Animated.timing(q2ButtonsFade, { toValue: 0, duration: 400, useNativeDriver: true }),
-      Animated.timing(topicCloudFade, { toValue: 0, duration: 500, useNativeDriver: true }),
-    ]).start(() => {
+    Animated.timing(q2ButtonsFade, { toValue: 0, duration: 400, useNativeDriver: true }).start();
+    setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(q2Fade, { toValue: 0, duration: 400, useNativeDriver: true }),
+        Animated.timing(topicCloudFade, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ]).start(() => {
+        setPitchStep('q3');
+      });
+    }, 600);
+  };
+
+  // ── Handle Q2 No → reset and go back ──
+  const handleQ2No = () => {
+    resetPitch();
+  };
+
+  // ── Handle Q3 Yes → show "✓", fade out Q3 + points, then sign-in ──
+  const handleQ3Yes = () => {
+    setPitchStep('q3yes');
+    Animated.timing(q3ButtonsFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
       setTimeout(() => {
-        Animated.timing(q2Fade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
+        Animated.timing(q3Fade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
           setPitchStep('signin');
         });
       }, 600);
     });
   };
 
-  // ── Handle Q2 No → reset and go back ──
-  const handleQ2No = () => {
+  // ── Handle Q3 No → reset and go back ──
+  const handleQ3No = () => {
     resetPitch();
   };
 
@@ -656,61 +983,40 @@ function SupportIntake({
     Animated.timing(signInFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, [pitchStep]);
 
-  // ── Google Sign-In (web) ──
+  // ── Google Sign-In (web) — open mini browser overlay ──
   const handleGoogleSignIn = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      // Use Google Identity Services (GSI) on web
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        const idToken = await new Promise<string>((resolve, reject) => {
-          const google = (window as any).google;
-          if (!google?.accounts?.id) {
-            reject(new Error('Google Identity Services not loaded'));
-            return;
-          }
-          google.accounts.id.initialize({
-            client_id: GOOGLE_CLIENT_ID,
-            callback: (response: any) => {
-              if (response.credential) {
-                resolve(response.credential);
-              } else {
-                reject(new Error('No credential received'));
-              }
-            },
-          });
-          google.accounts.id.prompt((notification: any) => {
-            if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-              // Fallback: show the One Tap button
-              const btnDiv = document.createElement('div');
-              btnDiv.id = 'gsi-btn-container';
-              btnDiv.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;';
-              document.body.appendChild(btnDiv);
-              google.accounts.id.renderButton(btnDiv, {
-                type: 'standard',
-                theme: 'filled_black',
-                size: 'large',
-                text: 'signin_with',
-                shape: 'pill',
-                width: 300,
-              });
-              // Clean up if user clicks elsewhere
-              const cleanup = () => {
-                btnDiv.remove();
-                document.removeEventListener('click', outsideClick);
-              };
-              const outsideClick = (e: MouseEvent) => {
-                if (!btnDiv.contains(e.target as Node)) {
-                  cleanup();
-                  reject(new Error('Sign-in cancelled'));
-                }
-              };
-              setTimeout(() => document.addEventListener('click', outsideClick), 100);
+        const google = (window as any).google;
+        if (!google?.accounts?.id) {
+          throw new Error('Google Identity Services not loaded');
+        }
+        google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: async (response: any) => {
+            if (response.credential) {
+              setShowGoogleOverlay(false);
+              await performSocialLogin('google', response.credential);
             }
-          });
+          },
         });
-
-        await performSocialLogin('google', idToken);
+        setShowGoogleOverlay(true);
+        // Render button after overlay mounts (next tick)
+        setTimeout(() => {
+          const container = document.getElementById('gsi-overlay-btn');
+          if (container) {
+            google.accounts.id.renderButton(container, {
+              type: 'standard',
+              theme: 'filled_black',
+              size: 'large',
+              text: 'signin_with',
+              shape: 'pill',
+              width: 300,
+            });
+          }
+        }, 100);
       } else {
         // Native (Android) — use expo-auth-session
         const { makeRedirectUri } = await import('expo-auth-session');
@@ -777,6 +1083,36 @@ function SupportIntake({
     }
   }, []);
 
+  // ── Email button → show email form ──
+  const handleEmailPress = useCallback(() => {
+    setError('');
+    Animated.timing(pitchFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
+      setPhase('emailForm');
+      emailFormFade.setValue(0);
+      Animated.timing(emailFormFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+    });
+  }, []);
+
+  // ── Email sign-up submit ──
+  const handleEmailSignUp = useCallback(async () => {
+    if (!emailFormFirstName.trim() || !emailFormLastName.trim() || !emailFormEmail.trim()) {
+      setError('Please fill in all fields');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await auth.emailSignup(emailFormFirstName.trim(), emailFormLastName.trim(), emailFormEmail.trim());
+      Animated.timing(emailFormFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
+        setPhase('loggingIn');
+        Animated.timing(loggingInFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      });
+    } catch (err: any) {
+      setError(err.message || 'Sign-up failed');
+      setLoading(false);
+    }
+  }, [emailFormFirstName, emailFormLastName, emailFormEmail, auth]);
+
   // ── Common: send token to server, show logging-in animation ──
   const performSocialLogin = useCallback(async (
     provider: 'apple' | 'google',
@@ -823,7 +1159,7 @@ function SupportIntake({
     }, 500);
     const timeout = setTimeout(() => {
       clearInterval(interval);
-      onComplete();
+      onComplete(preciseLocation);
     }, 2500);
     return () => { clearInterval(interval); clearTimeout(timeout); };
   }, [phase]);
@@ -841,42 +1177,50 @@ function SupportIntake({
         .greeting-afternoon { color: #2196F3; display: inline; }
         .greeting-evening { color: #CE93D8; display: inline; }
         .yes-btn {
-          position: relative;
           padding: 16px 52px;
-          background: rgba(76, 175, 80, 0.5);
-          border: 1px solid rgba(76, 175, 80, 0.7);
+          background: #388E3C;
+          border: none;
           border-radius: 10px;
-          color: rgba(255, 255, 255, 0.9);
+          color: #fff;
           font-family: ${FONTS.regular};
           font-size: 22px;
           letter-spacing: 2px;
           cursor: pointer;
-          overflow: hidden;
-          transition: background 0.2s;
+          transition: box-shadow 0.2s;
         }
-        .yes-btn:hover { background: rgba(76, 175, 80, 0.65); }
-        .yes-btn::after {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; width: 50%; height: 100%;
-          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
-          transform: translateX(-200%);
-          animation: shimmer 5s infinite;
+        .yes-btn:hover { box-shadow: 0 0 14px rgba(56, 142, 60, 0.4); }
+        .yes-btn:active, .yes-btn.pressed {
+          box-shadow: 0 0 20px rgba(56, 142, 60, 0.5), 0 0 40px rgba(56, 142, 60, 0.25);
         }
-        @keyframes shimmer { 100% { transform: translateX(300%); } }
         .no-btn {
           padding: 10px 28px;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: #2a2a2a;
+          border: 1px solid rgba(255, 255, 255, 0.15);
           border-radius: 8px;
-          color: rgba(255, 255, 255, 0.5);
+          color: rgba(255, 255, 255, 0.7);
           font-family: ${FONTS.regular};
           font-size: 16px;
           letter-spacing: 1px;
           cursor: pointer;
           transition: background 0.2s;
         }
-        .no-btn:hover { background: rgba(255, 255, 255, 0.1); }
+        .no-btn:hover { background: #363636; }
+        .email-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 10px 20px;
+          background: transparent;
+          border: 1px solid rgba(255,255,255,0.25);
+          border-radius: 10px;
+          color: rgba(255,255,255,0.7);
+          font-family: ${FONTS.regular};
+          font-size: 15px;
+          cursor: pointer;
+          transition: background 0.2s, border-color 0.2s;
+        }
+        .email-btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.4); }
         .social-signin-btn {
           position: relative;
           display: flex;
@@ -891,7 +1235,7 @@ function SupportIntake({
           cursor: pointer;
           overflow: hidden;
           transition: background 0.2s, transform 0.15s;
-          min-width: 280px;
+          min-width: 220;
         }
         .social-signin-btn:hover { transform: scale(1.02); }
         .social-signin-btn:active { transform: scale(0.98); }
@@ -919,7 +1263,7 @@ function SupportIntake({
         }
         .apple-btn:hover { background: #1a1a1a; }
         @media (prefers-reduced-motion: reduce) {
-          .yes-btn::after, .social-signin-btn::after { animation: none; }
+          .social-signin-btn::after { animation: none; }
           .yes-btn, .no-btn, .social-signin-btn { transition: none; }
         }
       `}</style>
@@ -928,11 +1272,11 @@ function SupportIntake({
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: pitchFade, pointerEvents: phase === 'pitch' ? 'auto' : 'none' } as any}>
 
         {/* Greeting + question flow container — questions sit below the greeting */}
-        <div style={{
+        <div onClick={handleSkipTypewriter} style={{
           paddingTop: '5%', paddingLeft: 24, paddingRight: 24,
         }}>
           <div style={{
-            fontFamily: FONTS.bold, fontSize: Math.max(32, 64 * vScale), fontWeight: 700,
+            fontFamily: FONTS.bold, fontSize: Math.max(24, 42 * vScale), fontWeight: 700,
             color: '#FFFFFF', userSelect: 'none' as const,
             textAlign: 'center' as const,
           }} role="heading" aria-level={1}>
@@ -942,7 +1286,7 @@ function SupportIntake({
           </div>
 
           {/* ── Q1: Would you like to know... ── */}
-          {greetingDone && pitchStep !== 'q2' && pitchStep !== 'q2yes' && pitchStep !== 'signin' && (
+          {greetingDone && pitchStep !== 'q2' && pitchStep !== 'q2yes' && pitchStep !== 'q3' && pitchStep !== 'q3yes' && pitchStep !== 'signin' && (
             <Animated.View style={{ opacity: q1Fade, marginTop: 24 } as any}>
               <div
                 role="status"
@@ -956,26 +1300,25 @@ function SupportIntake({
               >
                 {(() => {
                   const visible = pitchText.slice(0, pitchCharIndex);
-                  const bpStart = pitchText.indexOf('best prices');
-                  const bpEnd = bpStart + 'best prices'.length;
+                  const bpStart = pitchText.indexOf('Best Prices');
+                  const bpEnd = bpStart + 'Best Prices'.length;
                   if (pitchCharIndex <= bpStart) {
                     return visible;
                   } else if (pitchCharIndex <= bpEnd) {
                     return <>{pitchText.slice(0, bpStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>{pitchText.slice(bpStart, pitchCharIndex)}</span></>;
                   } else {
-                    return <>{pitchText.slice(0, bpStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>best prices</span>{pitchText.slice(bpEnd, pitchCharIndex)}</>;
+                    return <>{pitchText.slice(0, bpStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>Best Prices</span>{pitchText.slice(bpEnd, pitchCharIndex)}</>;
                   }
                 })()}
                 {pitchStep === 'q1yes' && (
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
                 )}
               </div>
-              {/* Map window showing nearby businesses */}
-              {pitchDone && userLocation && <PitchMap opacity={mapFade} lat={userLocation.lat} lng={userLocation.lng} />}
+
             </Animated.View>
           )}
 
-          {/* ── Q2: Do you need assistance... ── */}
+          {/* ── Q2: Do you need assistance... + Orbit Cloud ── */}
           {(pitchStep === 'q2' || pitchStep === 'q2yes') && (
             <Animated.View style={{ opacity: q2Fade, marginTop: 24 } as any}>
               <div
@@ -989,24 +1332,84 @@ function SupportIntake({
               >
                 {(() => {
                   const visible = q2Text.slice(0, q2CharIndex);
-                  const aStart = q2Text.indexOf('assistance');
-                  const aEnd = aStart + 'assistance'.length;
+                  const aStart = q2Text.indexOf('Help');
+                  const aEnd = aStart + 'Help'.length;
                   if (q2CharIndex <= aStart) {
                     return visible;
                   } else if (q2CharIndex <= aEnd) {
                     return <>{q2Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>{q2Text.slice(aStart, q2CharIndex)}</span></>;
                   } else {
-                    return <>{q2Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>assistance</span>{q2Text.slice(aEnd, q2CharIndex)}</>;
+                    return <>{q2Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>Help</span>{q2Text.slice(aEnd, q2CharIndex)}</>;
                   }
                 })()}
-                {(pitchStep === 'q2yes' || pitchStep === 'signin') && (
+                {pitchStep === 'q2yes' && (
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
                 )}
               </div>
             </Animated.View>
           )}
 
+          {/* ── Q3: Sign up to get access to... ── */}
+          {(pitchStep === 'q3' || pitchStep === 'q3yes') && (
+            <Animated.View style={{ opacity: q3Fade, marginTop: 24 } as any}>
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  paddingLeft: '5%', paddingRight: '5%',
+                  fontFamily: FONTS.regular, fontSize: Math.max(20, 36 * hScale), color: 'rgba(255,255,255,0.7)',
+                  userSelect: 'none' as const, lineHeight: '1.4', textAlign: 'center' as const,
+                }}
+              >
+                {(() => {
+                  const visible = q3Text.slice(0, q3CharIndex);
+                  const aStart = q3Text.indexOf('Access');
+                  const aEnd = aStart + 'Access'.length;
+                  if (q3CharIndex <= aStart) {
+                    return visible;
+                  } else if (q3CharIndex <= aEnd) {
+                    return <>{q3Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>{q3Text.slice(aStart, q3CharIndex)}</span></>;
+                  } else {
+                    return <>{q3Text.slice(0, aStart)}<span style={{ textDecoration: 'underline', textDecorationColor: underlineColor, textUnderlineOffset: '4px' }}>Access</span>{q3Text.slice(aEnd, q3CharIndex)}</>;
+                  }
+                })()}
+                {pitchStep === 'q3yes' && (
+                  <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> ✓</span>
+                )}
+              </div>
+              {/* Bullet points */}
+              {q3Done && (
+                <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column' as const, gap: 12, alignItems: 'center' }}>
+                  {q3Points.map((point, i) => (
+                    <Animated.View key={i} style={{ opacity: q3PointFades[i] } as any}>
+                      <div style={{
+                        background: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        borderRadius: 12,
+                        padding: '12px 20px',
+                        fontFamily: FONTS.regular,
+                        fontSize: Math.max(14, Math.min(18, 28 * hScale)),
+                        color: 'rgba(255,255,255,0.9)',
+                        lineHeight: '1.4',
+                        textAlign: 'center' as const,
+                        userSelect: 'none' as const,
+                        whiteSpace: 'nowrap' as const,
+                      }}>
+                        {point}
+                      </div>
+                    </Animated.View>
+                  ))}
+                </div>
+              )}
+            </Animated.View>
+          )}
+
         </div>
+
+        {/* Orbit Cloud overlay for Q2 */}
+        {(pitchStep === 'q2' || pitchStep === 'q2yes') && (
+          <OrbitCloud opacity={topicCloudFade} scale={Math.min(hScale, vScale)} containerWidth={vw} />
+        )}
 
         {/* Buttons and overlays — remain absolutely positioned */}
         {pitchDone && pitchStep === 'q1' && (
@@ -1022,72 +1425,218 @@ function SupportIntake({
           </Animated.View>
         )}
 
-        {/* Q2 orbit cloud + buttons */}
-        {(pitchStep === 'q2' || pitchStep === 'q2yes') && (
-          <>
-            {q2Done && <OrbitCloud opacity={topicCloudFade} scale={cloudScale} accentColor={underlineColor} />}
+        {/* Q2 Yes/No buttons */}
+        {q2Done && pitchStep === 'q2' && (
+          <Animated.View style={{
+            position: 'absolute', bottom: 80, left: 24, right: 24,
+            opacity: q2ButtonsFade,
+            flexDirection: 'row', justifyContent: 'center', gap: 20,
+          }}>
+            <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
+              <button className="no-btn" onClick={handleQ2No}>No</button>
+              <button className="yes-btn" onClick={handleQ2Yes}>Yes</button>
+            </div>
+          </Animated.View>
+        )}
 
-            {q2Done && pitchStep === 'q2' && (
+        {/* Q3 sign-up buttons */}
+        {(pitchStep === 'q3' || pitchStep === 'q3yes') && (
+          <>
+            {q3PointsVisible >= q3Points.length && pitchStep === 'q3' && (
               <Animated.View style={{
                 position: 'absolute', bottom: 80, left: 24, right: 24,
-                opacity: q2ButtonsFade,
-                flexDirection: 'row', justifyContent: 'center', gap: 20,
+                opacity: q3ButtonsFade,
+                alignItems: 'center',
               }}>
-                <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
-                  <button className="no-btn" onClick={handleQ2No}>No</button>
-                  <button className="yes-btn" onClick={handleQ2Yes}>Yes</button>
+                <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' as const }}>
+                  <button className="email-btn" onClick={handleEmailPress} aria-label="Sign up with Email">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                    Email
+                  </button>
+                  {Platform.OS === 'ios' && (
+                    <button
+                      className="social-signin-btn google-btn"
+                      onClick={handleGoogleSignIn}
+                      disabled={loading}
+                      aria-label="Sign up with Google"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 48 48">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                      </svg>
+                      {loading ? 'Signing up...' : 'Sign up with Google'}
+                    </button>
+                  )}
+                  {Platform.OS === 'ios' ? (
+                    <button
+                      className="social-signin-btn apple-btn"
+                      onClick={handleAppleSignIn}
+                      disabled={loading}
+                      aria-label="Sign up with Apple"
+                    >
+                      <svg width="20" height="24" viewBox="0 0 384 512" fill="#FFFFFF">
+                        <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+                      </svg>
+                      {loading ? 'Signing up...' : 'Sign up with Apple'}
+                    </button>
+                  ) : (
+                    <button
+                      className="social-signin-btn google-btn"
+                      onClick={handleGoogleSignIn}
+                      disabled={loading}
+                      aria-label="Sign up with Google"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 48 48">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                      </svg>
+                      {loading ? 'Signing up...' : 'Sign up with Google'}
+                    </button>
+                  )}
                 </div>
+                {error ? (
+                  <Text style={{ marginTop: 12, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
+                ) : null}
               </Animated.View>
             )}
           </>
         )}
-
-        {/* ── Sign-in buttons (after Q2 Yes) ── */}
-        {pitchStep === 'signin' && (
-          <Animated.View style={{
-            position: 'absolute', bottom: 80, left: 24, right: 24,
-            opacity: signInFade,
-            alignItems: 'center',
-          }}>
-            <div style={{
-              display: 'flex', flexDirection: 'column' as const, gap: 16,
-              alignItems: 'center', width: '100%', maxWidth: 340, margin: '0 auto',
-            }}>
-              {Platform.OS === 'ios' ? (
-                <button
-                  className="social-signin-btn apple-btn"
-                  onClick={handleAppleSignIn}
-                  disabled={loading}
-                  aria-label="Sign in with Apple"
-                >
-                  <svg width="20" height="24" viewBox="0 0 384 512" fill="#FFFFFF">
-                    <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
-                  </svg>
-                  {loading ? 'Signing in...' : 'Sign in with Apple'}
-                </button>
-              ) : (
-                <button
-                  className="social-signin-btn google-btn"
-                  onClick={handleGoogleSignIn}
-                  disabled={loading}
-                  aria-label="Sign in with Google"
-                >
-                  <svg width="20" height="20" viewBox="0 0 48 48">
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                  </svg>
-                  {loading ? 'Signing in...' : 'Sign in with Google'}
-                </button>
-              )}
-            </div>
-            {error ? (
-              <Text style={{ marginTop: 12, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
-            ) : null}
-          </Animated.View>
-        )}
       </Animated.View>
+
+      {/* ════ GOOGLE SIGN-IN MINI BROWSER OVERLAY ════ */}
+      {showGoogleOverlay && (
+        <div
+          style={{
+            position: 'absolute' as const,
+            top: 0, left: 0, right: 0, bottom: 0,
+            display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
+            zIndex: 100,
+          }}
+          onClick={(e) => { if (e.target === e.currentTarget) { setShowGoogleOverlay(false); setLoading(false); } }}
+        >
+          <div style={{
+            width: '80%', height: '80%',
+            background: 'rgba(30, 30, 30, 0.95)',
+            borderRadius: 16,
+            border: '1px solid rgba(255,255,255,0.15)',
+            display: 'flex', flexDirection: 'column' as const,
+            alignItems: 'center' as const, justifyContent: 'center' as const,
+            position: 'relative' as const,
+          }}>
+            <button
+              onClick={() => { setShowGoogleOverlay(false); setLoading(false); }}
+              style={{
+                position: 'absolute' as const, top: 16, right: 16,
+                background: 'transparent', border: 'none',
+                color: 'rgba(255,255,255,0.6)', fontSize: 24, cursor: 'pointer',
+              }}
+              aria-label="Close"
+            >✕</button>
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 22, color: '#fff', marginBottom: 24 }}>Sign in with Google</Text>
+            <div id="gsi-overlay-btn" />
+            {error ? (
+              <Text style={{ marginTop: 16, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* ════ EMAIL SIGN-UP FORM ════ */}
+      {phase === 'emailForm' && (
+        <Animated.View style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          opacity: emailFormFade,
+          pointerEvents: 'auto',
+        } as any}>
+          <div style={{
+            display: 'flex', flexDirection: 'column' as const,
+            height: '100%', paddingTop: '5%', paddingLeft: 24, paddingRight: 24,
+          }}>
+            {/* Greeting stays visible */}
+            <div style={{
+              fontFamily: FONTS.bold, fontSize: Math.max(24, 42 * vScale), fontWeight: 700,
+              color: '#FFFFFF', userSelect: 'none' as const,
+              textAlign: 'center' as const,
+            }}>
+              {fullText.slice(0, whiteChars)}
+              <span className={gradientClass}>{coloredText.slice(0, coloredChars)}</span>
+              {showEmoji ? emoji : ''}
+            </div>
+
+            {/* Input fields */}
+            <div style={{
+              display: 'flex', flexDirection: 'column' as const,
+              gap: 16, marginTop: 48, alignItems: 'center' as const,
+              width: '100%', maxWidth: 400, alignSelf: 'center' as const,
+            }}>
+              <input
+                type="text"
+                placeholder="First Name"
+                value={emailFormFirstName}
+                onChange={(e) => setEmailFormFirstName(e.target.value)}
+                style={{
+                  width: '100%', padding: '14px 18px',
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: 10, color: '#fff',
+                  fontFamily: FONTS.regular, fontSize: 16,
+                  outline: 'none',
+                }}
+              />
+              <input
+                type="text"
+                placeholder="Last Name"
+                value={emailFormLastName}
+                onChange={(e) => setEmailFormLastName(e.target.value)}
+                style={{
+                  width: '100%', padding: '14px 18px',
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: 10, color: '#fff',
+                  fontFamily: FONTS.regular, fontSize: 16,
+                  outline: 'none',
+                }}
+              />
+              <input
+                type="email"
+                placeholder="Email"
+                value={emailFormEmail}
+                onChange={(e) => setEmailFormEmail(e.target.value)}
+                style={{
+                  width: '100%', padding: '14px 18px',
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: 10, color: '#fff',
+                  fontFamily: FONTS.regular, fontSize: 16,
+                  outline: 'none',
+                }}
+              />
+              {error ? (
+                <Text style={{ fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
+              ) : null}
+            </div>
+
+            {/* Sign up button pinned to bottom */}
+            <div style={{
+              flex: 1, display: 'flex', alignItems: 'flex-end' as const,
+              justifyContent: 'center' as const, paddingBottom: 80,
+            }}>
+              <button
+                className="yes-btn"
+                onClick={handleEmailSignUp}
+                disabled={loading}
+                style={{ minWidth: 200 }}
+              >
+                {loading ? 'Signing up...' : 'Sign Up'}
+              </button>
+            </div>
+          </div>
+        </Animated.View>
+      )}
 
       {/* ════ LOGGING IN ANIMATION ════ */}
       <Animated.View
@@ -1285,6 +1834,11 @@ export default function HomeScreen() {
   const topPanelTranslateY = useRef(new Animated.Value(-windowHeight)).current;
   const [topPanelVisible, setTopPanelVisible] = useState(false);
 
+  // Precise user location (set by SupportIntake location question)
+  const [mapLocation, setMapLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [mapZoom, setMapZoom] = useState(11);
+  const [mapBlurVisible, setMapBlurVisible] = useState(true);
+
   // Secret combo trackers
   const quadrantProgressRef = useRef(0);
   const topPanelProgressRef = useRef(0);
@@ -1325,7 +1879,13 @@ export default function HomeScreen() {
     animateToScreen('intake', -windowHeight);
   };
 
-  const handleIntakeComplete = () => {
+  const handleIntakeComplete = (location?: { lat: number; lng: number } | null) => {
+    // Remove map blur, zoom to user's location
+    setMapBlurVisible(false);
+    if (location) {
+      setMapLocation(location);
+      setMapZoom(15);
+    }
     animateToScreen('dashboard', -windowHeight * 2);
   };
 
@@ -1440,28 +2000,25 @@ export default function HomeScreen() {
               accessible={false}
             >
               <ThreeBackground onReady={() => setThreeReady(true)} paused={currentScreen !== 'hero'} />
-              <Animated.View style={[styles.screen1Content, { opacity: appFade }]}>
+              <Animated.View style={[styles.screen1Content, { opacity: appFade, paddingBottom: windowWidth < 600 ? '5%' : '13.5%' }]}>
                 <FlagHeading onFadeComplete={() => setHeadingDone(true)} scale={uiScale} />
                 <View style={styles.subtitleContainer}>
-                  {headingDone && (
-                    <TypewriterText
-                      text="As Soon As Possible"
-                      delay={300}
-                      speed={80}
-                      scale={uiScale}
-                      onComplete={() => setTypingDone(true)}
-                    />
-                  )}
-                  {typingDone && (
-                    <View style={{ alignItems: 'center', marginTop: 4 }}>
-                      <Text style={{ fontFamily: FONTS.regular, fontSize: 22 * uiScale, color: 'rgba(255,255,255,0.8)', letterSpacing: 1 }}>
-                        At the{' '}
-                        <Text style={{ fontFamily: FONTS.bold, color: 'rgba(255,255,255,0.8)', textDecorationLine: 'underline', textDecorationColor: '#012169', textDecorationStyle: 'solid', textUnderlineOffset: 4, textDecorationThickness: 3 } as any}>
-                          Best Price
-                        </Text>
+                  <TypewriterText
+                    text="As Soon As Possible"
+                    delay={300}
+                    speed={80}
+                    scale={uiScale}
+                    started={headingDone}
+                    onComplete={() => setTypingDone(true)}
+                  />
+                  <View style={{ alignItems: 'center', marginTop: windowWidth < 600 ? 4 : 6, opacity: typingDone ? 1 : 0 }}>
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: Math.max(14, 22 * uiScale), color: 'rgba(255,255,255,0.95)', letterSpacing: 1 }}>
+                      At the{' '}
+                      <Text style={{ fontFamily: FONTS.bold, color: 'rgba(255,255,255,0.95)', textDecorationLine: 'underline', textDecorationColor: '#0052B4', textDecorationStyle: 'solid', textUnderlineOffset: 4, textDecorationThickness: 3 } as any}>
+                        Best Price
                       </Text>
-                    </View>
-                  )}
+                    </Text>
+                  </View>
                 </View>
                 {isDesktop && (
                   <Animated.View style={[styles.storeLogos, { opacity: logoFade, gap: 36 * uiScale, marginTop: 30 * uiScale }]}>
@@ -1480,10 +2037,28 @@ export default function HomeScreen() {
 
             {/* ====== SCREEN 2 — Support Intake + Account Creation ====== */}
             <View style={[styles.screen2, { width: windowWidth, height: windowHeight }]}>
+              {/* Dark map background */}
+              {Platform.OS === 'web' && (
+                <div style={{
+                  position: 'absolute' as const, inset: 0, zIndex: 0,
+                }}>
+                  <Screen2Map location={mapLocation} zoom={mapZoom} />
+                  {mapBlurVisible && (
+                    <div style={{
+                      position: 'absolute' as const, inset: 0,
+                      background: 'rgba(33, 33, 33, 0.82)',
+                      backdropFilter: 'blur(2px)',
+                      WebkitBackdropFilter: 'blur(2px)',
+                      transition: 'opacity 0.5s ease',
+                    }} />
+                  )}
+                </div>
+              )}
               <SupportIntake
                 visible={currentScreen === 'intake'}
                 onComplete={handleIntakeComplete}
                 onBack={handleBackToHero}
+                onLocationUpdate={setMapLocation}
               />
             </View>
 
@@ -1528,11 +2103,10 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingBottom: '13.5%',
   },
   subtitleContainer: {
-    marginTop: -16,
-    minHeight: 80,
+    marginTop: -18,
+    minHeight: 0,
   },
   buttonContainer: {
     position: 'absolute',
