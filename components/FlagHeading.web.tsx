@@ -104,22 +104,28 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
         }
         waveCtx.putImageData(waveImage, 0, 0);
 
-        // 2. Draw the flag stretched to fill the text bounding box
+        // 2. Draw flag-clipped text, then 3D extrusion behind it
         ctx.save();
         ctx.font = `700 italic ${fontSize}px ${FONTS.boldItalic}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         (ctx as any).letterSpacing = `${14 * scale}px`;
 
-        // Use text as a clip mask — draw flag only inside the letters
-        ctx.beginPath();
-        // fillText doesn't create a path, so we use destination-in compositing
+        // First: draw flag inside the letters
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = '#000';
         ctx.fillText('ASAP', W / 2, H / 2);
 
         ctx.globalCompositeOperation = 'source-in';
         ctx.drawImage(waveCanvas, 0, 0, flagW, flagH, 0, 0, W, H);
+
+        // Then: draw 3D extrusion BEHIND the flag text
+        ctx.globalCompositeOperation = 'destination-over';
+        const depth = Math.round(10 * scale);
+        for (let d = 1; d <= depth; d++) {
+          ctx.fillStyle = '#0d0d0d';
+          ctx.fillText('ASAP', W / 2 + d * 0.8, H / 2 + d * 0.8);
+        }
 
         ctx.globalCompositeOperation = 'source-over';
         ctx.restore();
@@ -174,31 +180,6 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
           >
             ASAP
           </div>
-          {/* 3D shadow layers behind */}
-          <div
-            className="flag-heading-shadow"
-            aria-hidden="true"
-            style={{
-              position: 'absolute' as const,
-              inset: 0,
-              top: -16 * scale,
-              fontFamily: FONTS.boldItalic,
-              fontSize: 260 * scale,
-              fontWeight: 700,
-              fontStyle: 'italic',
-              letterSpacing: 14 * scale,
-              textAlign: 'center' as const,
-              lineHeight: 1.1,
-              color: 'transparent',
-              userSelect: 'none' as const,
-              pointerEvents: 'none' as const,
-              textShadow:
-                `${1.5 * scale}px ${1.5 * scale}px 0 #0d0d0d, ${3 * scale}px ${3 * scale}px 0 #0d0d0d, ${4.5 * scale}px ${4.5 * scale}px 0 #0d0d0d, ${6 * scale}px ${6 * scale}px 0 #0d0d0d`,
-              WebkitTextStroke: '0px transparent',
-            }}
-          >
-            ASAP
-          </div>
           {/* Canvas rendered directly — no URL swapping, zero flicker */}
           <canvas
             ref={canvasRef}
@@ -211,11 +192,6 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
               pointerEvents: 'none' as const,
             }}
           />
-          <style>{`
-            .flag-heading-shadow {
-              -webkit-text-fill-color: #0d0d0d;
-            }
-          `}</style>
         </div>
     </View>
   );
