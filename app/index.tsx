@@ -30,6 +30,10 @@ const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
 const isAppleDevice = typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 
+// Detect mobile browser (iOS or Android)
+const isMobileDevice = typeof navigator !== 'undefined' &&
+  /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
 // API base for MapKit token endpoint
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && window.location?.origin !== 'http://localhost:8081' ? '' : 'http://localhost:3001');
 
@@ -2053,6 +2057,12 @@ export default function HomeScreen() {
                     </Pressable>
                   </Animated.View>
               </Animated.View>
+              {isMobileDevice && (
+                <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
+                  <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
+                  <BouncingArrow />
+                </Animated.View>
+              )}
             </Pressable>
 
             {/* ====== SCREEN 2 — Support Intake + Account Creation ====== */}
