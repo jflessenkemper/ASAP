@@ -281,8 +281,6 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
     let ausTexture: THREE.CanvasTexture | null = null;
     let ausSvgAspect = 1;
 
-    const MAX_IPAD_WIDTH = 1024;
-
     // Shared uniforms for the australia overlay shader
     const ausUniforms = {
       uTime: uniforms.uTime,
@@ -302,9 +300,7 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
       const vFov = (camera.fov * Math.PI) / 180;
       const visibleHeight = 2 * Math.tan(vFov / 2) * dist;
       const visibleWidth = visibleHeight * camera.aspect;
-      const viewportWidth = mountTarget.clientWidth;
-      const widthScale = Math.min(viewportWidth, MAX_IPAD_WIDTH) / viewportWidth;
-      const planeW = visibleWidth * 0.9 * widthScale;
+      const planeW = visibleWidth * 0.9;
       const planeH = planeW / ausSvgAspect;
       const offsetY = -visibleHeight * 0.02;
       ausPlane.geometry.dispose();

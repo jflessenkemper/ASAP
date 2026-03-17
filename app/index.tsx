@@ -1379,16 +1379,16 @@ function SupportIntake({
               </div>
               {/* Bullet points */}
               {q3Done && (
-                <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column' as const, gap: 12, alignItems: 'center' }}>
+                <div style={{ marginTop: vw < 600 ? 12 : 24, display: 'flex', flexDirection: 'column' as const, gap: vw < 600 ? 6 : 12, alignItems: 'center' }}>
                   {q3Points.map((point, i) => (
                     <Animated.View key={i} style={{ opacity: q3PointFades[i] } as any}>
                       <div style={{
                         background: 'rgba(255,255,255,0.06)',
                         border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: 12,
-                        padding: '12px 20px',
+                        borderRadius: vw < 600 ? 8 : 12,
+                        padding: vw < 600 ? '6px 12px' : '12px 20px',
                         fontFamily: FONTS.regular,
-                        fontSize: Math.max(14, Math.min(18, 28 * hScale)),
+                        fontSize: Math.max(11, Math.min(18, 28 * hScale)),
                         color: 'rgba(255,255,255,0.9)',
                         lineHeight: '1.4',
                         textAlign: 'center' as const,
@@ -1807,7 +1807,7 @@ function BouncingArrow() {
 export default function HomeScreen() {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && windowWidth > 1024;
-  const uiScale = Math.min(windowWidth / 1024, 1);
+  const uiScale = windowWidth / 1024;
   const auth = useAuth();
 
   // Three.js ready gate
@@ -1838,14 +1838,16 @@ export default function HomeScreen() {
   const [mapLocation, setMapLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [mapZoom, setMapZoom] = useState(11);
   const [mapBlurVisible, setMapBlurVisible] = useState(true);
+  const [showClientTabs, setShowClientTabs] = useState(false);
+  const intakeFade = useRef(new Animated.Value(1)).current;
 
   // Secret combo trackers
   const quadrantProgressRef = useRef(0);
   const topPanelProgressRef = useRef(0);
 
-  // If user is logged in, show dashboard
+  // If user is logged in, show dashboard (employees only — clients stay on Screen 2)
   useEffect(() => {
-    if (auth.user && auth.userType) {
+    if (auth.user && auth.userType === 'employee') {
       setCurrentScreen('dashboard');
     }
   }, [auth.user, auth.userType]);
@@ -1880,13 +1882,15 @@ export default function HomeScreen() {
   };
 
   const handleIntakeComplete = (location?: { lat: number; lng: number } | null) => {
-    // Remove map blur, zoom to user's location
-    setMapBlurVisible(false);
-    if (location) {
-      setMapLocation(location);
-      setMapZoom(15);
-    }
-    animateToScreen('dashboard', -windowHeight * 2);
+    // Fade out intake elements, remove blur, zoom map, show client tabs
+    Animated.timing(intakeFade, { toValue: 0, duration: 500, useNativeDriver: true }).start(() => {
+      setMapBlurVisible(false);
+      if (location) {
+        setMapLocation(location);
+        setMapZoom(15);
+      }
+      setShowClientTabs(true);
+    });
   };
 
   const handleBackToHero = () => {
@@ -1963,10 +1967,9 @@ export default function HomeScreen() {
     }
   };
 
-  // ─── If authenticated, show dashboard directly ───
-  if (auth.user && auth.userType && currentScreen === 'dashboard') {
-    if (auth.userType === 'employee') return <EmployeeDashboard />;
-    return <ClientDashboard />;
+  // ─── If authenticated employee, show dashboard directly ───
+  if (auth.user && auth.userType === 'employee' && currentScreen === 'dashboard') {
+    return <EmployeeDashboard />;
   }
 
   return (
@@ -2043,29 +2046,34 @@ export default function HomeScreen() {
                   position: 'absolute' as const, inset: 0, zIndex: 0,
                 }}>
                   <Screen2Map location={mapLocation} zoom={mapZoom} />
-                  {mapBlurVisible && (
-                    <div style={{
-                      position: 'absolute' as const, inset: 0,
-                      background: 'rgba(33, 33, 33, 0.82)',
-                      backdropFilter: 'blur(2px)',
-                      WebkitBackdropFilter: 'blur(2px)',
-                      transition: 'opacity 0.5s ease',
-                    }} />
-                  )}
+                  <div style={{
+                    position: 'absolute' as const, inset: 0,
+                    background: 'rgba(33, 33, 33, 0.82)',
+                    backdropFilter: 'blur(2px)',
+                    WebkitBackdropFilter: 'blur(2px)',
+                    transition: 'opacity 0.8s ease',
+                    opacity: mapBlurVisible ? 1 : 0,
+                    pointerEvents: mapBlurVisible ? 'auto' as const : 'none' as const,
+                  }} />
                 </div>
               )}
-              <SupportIntake
-                visible={currentScreen === 'intake'}
-                onComplete={handleIntakeComplete}
-                onBack={handleBackToHero}
-                onLocationUpdate={setMapLocation}
-              />
+              <Animated.View style={{ position: 'absolute' as any, inset: 0, zIndex: 1, opacity: intakeFade }}>
+                <SupportIntake
+                  visible={currentScreen === 'intake'}
+                  onComplete={handleIntakeComplete}
+                  onBack={handleBackToHero}
+                  onLocationUpdate={setMapLocation}
+                />
+              </Animated.View>
+              {showClientTabs && (
+                <View style={{ position: 'absolute' as any, inset: 0, zIndex: 2 }}>
+                  <ClientDashboard />
+                </View>
+              )}
             </View>
 
-            {/* ====== SCREEN 3 — Client Dashboard ====== */}
-            <View style={[styles.screen2, { width: windowWidth, height: windowHeight }]}>
-              {currentScreen === 'dashboard' && auth.userType === 'client' && <ClientDashboard />}
-            </View>
+            {/* ====== SCREEN 3 — (reserved) ====== */}
+            <View style={[styles.screen2, { width: windowWidth, height: windowHeight }]} />
           </Animated.View>
         </View>
 

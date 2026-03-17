@@ -34,9 +34,9 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
     const H = rect.height;
     const fontSize = 260 * scale;
 
-    // Source flag image
-    const flagW = 512;
-    const flagH = 320;
+    // Source flag image — use canvas-matched resolution for crisp rendering
+    const flagW = Math.max(1024, Math.ceil(W * dpr));
+    const flagH = Math.max(640, Math.ceil(H * dpr));
     const srcCanvas = document.createElement('canvas');
     srcCanvas.width = flagW;
     srcCanvas.height = flagH;
@@ -68,7 +68,8 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
         // 1. Draw waved flag into offscreen canvas
         dst.fill(0);
         for (let x = 0; x < flagW; x++) {
-          const wave = prefersReduced ? 0 : (Math.sin(x * 0.02 + t * 1.4) * 18 + Math.sin(x * 0.008 - t * 0.9) * 10) | 0;
+          const nx = x / flagW;
+          const wave = prefersReduced ? 0 : (Math.sin(nx * 10.24 + t * 1.4) * (flagH * 0.056) + Math.sin(nx * 4.096 - t * 0.9) * (flagH * 0.031)) | 0;
           for (let y = 0; y < flagH; y++) {
             const srcY = y + wave;
             if (srcY >= 0 && srcY < flagH) {
