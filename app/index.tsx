@@ -1766,6 +1766,7 @@ function SupportIntake({
                   />
                   <button
                     onClick={emailChatStep < 3 ? handleEmailChatSend : undefined}
+                    disabled={!emailChatInput.trim()}
                     style={{
                       position: 'absolute' as const,
                       right: 6,
@@ -1773,18 +1774,21 @@ function SupportIntake({
                       transform: 'translateY(-50%)',
                       width: 40, height: 40,
                       borderRadius: '50%',
-                      background: 'rgba(0, 210, 255, 0.3)',
-                      border: '1px solid rgba(0, 210, 255, 0.5)',
+                      background: emailChatInput.trim() ? '#388E3C' : 'rgba(255,255,255,0.1)',
+                      border: 'none',
                       color: '#fff',
-                      fontFamily: FONTS.bold, fontSize: 18,
-                      cursor: 'pointer',
+                      cursor: emailChatInput.trim() ? 'pointer' : 'default',
                       display: 'flex',
                       alignItems: 'center' as const,
                       justifyContent: 'center' as const,
                       padding: 0,
+                      transition: 'background 0.2s',
                     }}
                   >
-                    &#8594;
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke={emailChatInput.trim() ? '#fff' : 'rgba(255,255,255,0.3)'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'stroke 0.2s' }}>
+                      <line x1="22" y1="2" x2="11" y2="13" />
+                      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
                   </button>
                 </div>
               ) : (
