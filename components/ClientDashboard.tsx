@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions, Linking } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
@@ -50,24 +50,32 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
   );
 }
 
-type TabName = 'Jobs' | 'Fuel' | 'Food' | 'Goods' | 'Services';
+type TabName = 'Jobs' | 'Fuel' | 'Shop' | 'Track';
 const TAB_ICONS: Record<TabName, string> = {
   Jobs: '🔧',
   Fuel: '⛽',
-  Food: '🍔',
-  Goods: '📦',
-  Services: '🛠️',
+  Shop: '🛒',
+  Track: '📊',
 };
 
-// ── Jobs Tab ──
-function JobsTab() {
+// ── Jobs Tab — Voice → Transcribe → Business Cards ──
+type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
+
+function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) => void }) {
   const user = useAuth().user as api.ClientUser | null;
+  const [step, setStep] = useState<JobStep>('idle');
+  const [transcript, setTranscript] = useState('');
+  const [businesses, setBusinesses] = useState<api.Business[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [error, setError] = useState('');
+  const mediaRecorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+
+  // Also keep existing jobs view
   const [jobs, setJobs] = useState<api.Job[]>([]);
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const [jobTimelines, setJobTimelines] = useState<Record<string, api.TimelineEntry[]>>({});
-  const [showCreate, setShowCreate] = useState(false);
-  const [newDesc, setNewDesc] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [showJobs, setShowJobs] = useState(false);
 
   useEffect(() => {
     fetchJobs();
@@ -93,117 +101,212 @@ function JobsTab() {
     }
   };
 
-  const handleCreate = async () => {
-    if (!newDesc.trim() || creating) return;
-    setCreating(true);
+  const startRecording = useCallback(async () => {
     try {
-      await api.createJob(newDesc.trim());
-      setNewDesc('');
-      setShowCreate(false);
-      await fetchJobs();
-    } catch {}
-    setCreating(false);
-  };
+      setError('');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      chunks.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks.current, { type: 'audio/webm' });
+        setStep('transcribing');
+        try {
+          const result = await api.transcribeAudio(blob);
+          setTranscript(result.text);
+          setStep('confirm');
+        } catch (e: any) {
+          setError(e.message || 'Transcription failed');
+          setStep('idle');
+        }
+      };
+      rec.start();
+      mediaRecorder.current = rec;
+      setStep('recording');
+    } catch (e: any) {
+      setError('Microphone access denied');
+    }
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    mediaRecorder.current?.stop();
+    mediaRecorder.current = null;
+  }, []);
+
+  const findBusinesses = useCallback(async () => {
+    if (!transcript.trim()) return;
+    const lat = user?.latitude;
+    const lng = user?.longitude;
+    if (!lat || !lng) { setError('Location not available'); return; }
+    setStep('searching');
+    setError('');
+    try {
+      const result = await api.findBusinesses(transcript.trim(), lat, lng);
+      setBusinesses(result.businesses);
+      setSearchQuery(result.query);
+      setStep('results');
+    } catch (e: any) {
+      setError(e.message || 'Search failed');
+      setStep('confirm');
+    }
+  }, [transcript, user]);
+
+  const reset = useCallback(() => {
+    setStep('idle');
+    setTranscript('');
+    setBusinesses([]);
+    setSearchQuery('');
+    setError('');
+  }, []);
 
   const activeJobs = jobs.filter(j => !['completed', 'cancelled'].includes(j.status));
   const pastJobs = jobs.filter(j => ['completed', 'cancelled'].includes(j.status));
 
   return (
-    <>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {user && !user.first_job_used && (
-          <View style={styles.freeBadge}>
-            <Text style={styles.freeText}>🎉 Your first job is FREE!</Text>
-          </View>
-        )}
-
-        {showCreate && (
-          <View style={styles.createCard}>
-            <Text style={styles.createTitle}>Describe your issue</Text>
-            <View style={styles.textareaWrap}>
-              <TextInput
-                style={styles.textarea}
-                placeholder="What do you need help with?"
-                placeholderTextColor="rgba(255,255,255,0.4)"
-                value={newDesc}
-                onChangeText={setNewDesc}
-                multiline
-                accessibilityLabel="Job description"
-              />
-            </View>
-            <View style={styles.createActions}>
-              <Pressable onPress={() => setShowCreate(false)} style={styles.cancelBtn} accessibilityRole="button" accessibilityLabel="Cancel job creation">
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={handleCreate} style={[styles.submitBtn, !newDesc.trim() && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Submit new job">
-                <Text style={styles.submitText}>{creating ? 'Creating...' : 'Submit Job'}</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
-        {activeJobs.length === 0 && pastJobs.length === 0 && !showCreate && (
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>No jobs yet. Tap + to create one!</Text>
-          </View>
-        )}
-
-        {activeJobs.map(job => (
-          <Pressable key={job.id} onPress={() => toggleTimeline(job.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={job.description || 'Job'} accessibilityHint="Toggles job timeline">
-            <View style={styles.cardHeader}>
-              <StatusBadge status={job.status} />
-              {job.is_free && <Text style={styles.freeLabel}>FREE</Text>}
-            </View>
-            <Text style={styles.cardDesc} numberOfLines={2}>{job.description}</Text>
-            {job.employee_name && (
-              <Text style={styles.cardTech}>Technician: {job.employee_name}</Text>
-            )}
-            {job.status === 'in_progress' && (
-              <Text style={styles.cardActive}>⏱ Job in progress</Text>
-            )}
-            {expandedJob === job.id && jobTimelines[job.id] && (
-              <TimelineView timeline={jobTimelines[job.id]} />
-            )}
-            <Text style={styles.cardExpand}>
-              {expandedJob === job.id ? '▲ Hide Timeline' : '▼ View Timeline'}
-            </Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      {/* Voice Recording Flow */}
+      {step === 'idle' && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>What do you need done?</Text>
+          <Text style={styles.voiceHint}>Tap the mic and describe your job</Text>
+          <Pressable onPress={startRecording} style={styles.micBtn} accessibilityRole="button" accessibilityLabel="Start voice recording">
+            <Text style={styles.micIcon}>🎙️</Text>
           </Pressable>
-        ))}
+          {error ? <Text style={styles.voiceError}>{error}</Text> : null}
+        </View>
+      )}
 
-        {pastJobs.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle} accessibilityRole="header">Past Jobs</Text>
-            {pastJobs.map(job => (
-              <Pressable key={job.id} onPress={() => toggleTimeline(job.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={job.description || 'Job'} accessibilityHint="Toggles job timeline">
-                <View style={styles.cardHeader}>
-                  <StatusBadge status={job.status} />
-                  {job.is_free && <Text style={styles.freeLabel}>FREE</Text>}
+      {step === 'recording' && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>Listening…</Text>
+          <View style={styles.recordingPulse}>
+            <Text style={styles.recordingDot}>🔴</Text>
+          </View>
+          <Pressable onPress={stopRecording} style={styles.stopBtn} accessibilityRole="button" accessibilityLabel="Stop recording">
+            <Text style={styles.stopText}>⏹ Stop</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {step === 'transcribing' && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>Transcribing…</Text>
+          <Text style={styles.fuelLoading}>Processing your recording</Text>
+        </View>
+      )}
+
+      {step === 'confirm' && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>Your request</Text>
+          <View style={styles.transcriptBox}>
+            <TextInput
+              style={styles.transcriptInput}
+              value={transcript}
+              onChangeText={setTranscript}
+              multiline
+              placeholderTextColor="rgba(255,255,255,0.4)"
+              accessibilityLabel="Transcribed text"
+            />
+          </View>
+          {error ? <Text style={styles.voiceError}>{error}</Text> : null}
+          <View style={styles.confirmActions}>
+            <Pressable onPress={reset} style={styles.cancelBtn} accessibilityRole="button">
+              <Text style={styles.cancelText}>Start Over</Text>
+            </Pressable>
+            <Pressable onPress={findBusinesses} style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }]} accessibilityRole="button">
+              <Text style={styles.submitText}>Find Businesses</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {step === 'searching' && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>Finding businesses…</Text>
+          <Text style={styles.fuelLoading}>Searching nearby professionals</Text>
+        </View>
+      )}
+
+      {step === 'results' && (
+        <>
+          <View style={styles.resultsHeader}>
+            <Text style={styles.voiceTitle}>Recommended businesses</Text>
+            {searchQuery ? <Text style={styles.fuelSubtitle}>Searched: "{searchQuery}"</Text> : null}
+          </View>
+          {businesses.length === 0 ? (
+            <Text style={styles.emptyText}>No businesses found nearby</Text>
+          ) : (
+            businesses.map((biz, i) => (
+              <Pressable
+                key={biz.placeId || i}
+                style={styles.bizCard}
+                onPress={() => onSelectBusiness?.(biz)}
+                accessibilityRole="button"
+                accessibilityLabel={`${biz.name}, rated ${biz.rating}`}
+              >
+                <View style={styles.bizCardHeader}>
+                  <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
+                  <Text style={styles.bizRating}>⭐ {biz.rating.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
                 </View>
-                <Text style={styles.cardDesc} numberOfLines={2}>{job.description}</Text>
-                <View style={styles.cardRow}>
-                  <Text style={styles.cardDate}>
-                    {new Date(job.completed_at || job.created_at).toLocaleDateString()}
-                  </Text>
-                  <Text style={styles.cardCost}>
-                    {job.is_free ? 'Free' : `$${Number(job.total_cost).toFixed(2)}`}
-                  </Text>
+                <Text style={styles.bizAddress} numberOfLines={1}>{biz.address}</Text>
+                <View style={styles.bizCardFooter}>
+                  <Text style={styles.bizDist}>{biz.distanceKm} km away</Text>
+                  {biz.openNow !== null && (
+                    <Text style={[styles.bizOpen, { color: biz.openNow ? '#66BB6A' : '#EF5350' }]}>
+                      {biz.openNow ? 'Open now' : 'Closed'}
+                    </Text>
+                  )}
                 </View>
-                {expandedJob === job.id && jobTimelines[job.id] && (
-                  <TimelineView timeline={jobTimelines[job.id]} />
-                )}
               </Pressable>
-            ))}
-          </>
-        )}
-      </ScrollView>
+            ))
+          )}
+          <Pressable onPress={reset} style={styles.newSearchBtn} accessibilityRole="button">
+            <Text style={styles.newSearchText}>🎙️ New Search</Text>
+          </Pressable>
+        </>
+      )}
 
-      {/* FAB */}
-      {!showCreate && (
-        <Pressable onPress={() => setShowCreate(true)} style={styles.fab} accessibilityRole="button" accessibilityLabel="Create new job">
-          <Text style={styles.fabText} aria-hidden>+</Text>
+      {/* Existing Jobs Section */}
+      {jobs.length > 0 && (
+        <Pressable onPress={() => setShowJobs(!showJobs)} style={styles.jobsToggle} accessibilityRole="button">
+          <Text style={styles.jobsToggleText}>{showJobs ? '▲ Hide' : '▼ Show'} Your Jobs ({jobs.length})</Text>
         </Pressable>
       )}
-    </>
+
+      {showJobs && activeJobs.map(job => (
+        <Pressable key={job.id} onPress={() => toggleTimeline(job.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={job.description || 'Job'}>
+          <View style={styles.cardHeader}>
+            <StatusBadge status={job.status} />
+            {job.is_free && <Text style={styles.freeLabel}>FREE</Text>}
+          </View>
+          <Text style={styles.cardDesc} numberOfLines={2}>{job.description}</Text>
+          {job.employee_name && <Text style={styles.cardTech}>Technician: {job.employee_name}</Text>}
+          {job.status === 'in_progress' && <Text style={styles.cardActive}>⏱ Job in progress</Text>}
+          {expandedJob === job.id && jobTimelines[job.id] && <TimelineView timeline={jobTimelines[job.id]} />}
+          <Text style={styles.cardExpand}>{expandedJob === job.id ? '▲ Hide Timeline' : '▼ View Timeline'}</Text>
+        </Pressable>
+      ))}
+
+      {showJobs && pastJobs.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle} accessibilityRole="header">Past Jobs</Text>
+          {pastJobs.map(job => (
+            <Pressable key={job.id} onPress={() => toggleTimeline(job.id)} style={styles.card} accessibilityRole="button">
+              <View style={styles.cardHeader}>
+                <StatusBadge status={job.status} />
+              </View>
+              <Text style={styles.cardDesc} numberOfLines={2}>{job.description}</Text>
+              <View style={styles.cardRow}>
+                <Text style={styles.cardDate}>{new Date(job.completed_at || job.created_at).toLocaleDateString()}</Text>
+                <Text style={styles.cardCost}>{job.is_free ? 'Free' : `$${Number(job.total_cost).toFixed(2)}`}</Text>
+              </View>
+              {expandedJob === job.id && jobTimelines[job.id] && <TimelineView timeline={jobTimelines[job.id]} />}
+            </Pressable>
+          ))}
+        </>
+      )}
+    </ScrollView>
   );
 }
 
@@ -213,6 +316,173 @@ function PlaceholderTab({ name }: { name: string }) {
     <View style={styles.placeholderContainer}>
       <Text style={styles.placeholderEmoji} aria-hidden accessibilityElementsHidden>{TAB_ICONS[name as TabName] || '📋'}</Text>
       <Text style={styles.placeholderTitle}>{name}</Text>
+      <Text style={styles.placeholderText}>Coming soon</Text>
+    </View>
+  );
+}
+
+// ── Fuel Tab ──
+function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCard) => void }) {
+  const user = useAuth().user as api.ClientUser | null;
+  const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const fetchPrices = async () => {
+    const lat = user?.latitude;
+    const lng = user?.longitude;
+    if (!lat || !lng) { setError('Location not available'); setLoading(false); return; }
+    try {
+      setError('');
+      const data = await api.getFuelPrices(lat, lng, 15);
+      setPrices(data.prices);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load fuel prices');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchPrices();
+    const interval = setInterval(fetchPrices, 30000);
+    return () => clearInterval(interval);
+  }, [user?.latitude, user?.longitude]);
+
+  if (loading) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.fuelLoading}>Loading fuel prices…</Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.placeholderEmoji} aria-hidden>⛽</Text>
+        <Text style={styles.fuelError}>{error}</Text>
+        <Pressable onPress={() => { setLoading(true); fetchPrices(); }} style={styles.retryBtn} accessibilityRole="button">
+          <Text style={styles.retryText}>Retry</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (prices.length === 0) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.placeholderEmoji} aria-hidden>⛽</Text>
+        <Text style={styles.emptyText}>No fuel prices found nearby</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <Text style={styles.fuelSubtitle}>Best prices within 15 km</Text>
+      {prices.map((card) => (
+        <Pressable
+          key={card.fuelType}
+          style={styles.fuelCard}
+          onPress={() => onSelectStation?.(card)}
+          accessibilityRole="button"
+          accessibilityLabel={`${card.fuelLabel} at ${card.stationName}, ${card.pricePerLitre.toFixed(1)} cents per litre`}
+        >
+          <View style={styles.fuelCardHeader}>
+            <Text style={styles.fuelType}>{card.fuelLabel}</Text>
+            <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(1)}¢/L</Text>
+          </View>
+          <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
+          <View style={styles.fuelCardFooter}>
+            <Text style={styles.fuelAddress} numberOfLines={1}>{card.stationAddress}</Text>
+            <Text style={styles.fuelDist}>{card.distanceKm} km</Text>
+          </View>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+// ── Shop Tab — Gemini Product Search ──
+function ShopTab() {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<api.ProductResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [searched, setSearched] = useState(false);
+
+  const handleSearch = async () => {
+    if (!query.trim() || loading) return;
+    setLoading(true);
+    setError('');
+    setSearched(true);
+    try {
+      const data = await api.searchProducts(query.trim());
+      setResults(data.results);
+    } catch (e: any) {
+      setError(e.message || 'Search failed');
+    }
+    setLoading(false);
+  };
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <View style={styles.shopSearchWrap}>
+        <TextInput
+          style={styles.shopInput}
+          placeholder="Search for a product…"
+          placeholderTextColor="rgba(255,255,255,0.4)"
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={handleSearch}
+          returnKeyType="search"
+          accessibilityLabel="Product search"
+        />
+        <Pressable onPress={handleSearch} style={[styles.shopSearchBtn, loading && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Search">
+          <Text style={styles.shopSearchIcon}>{loading ? '⏳' : '🔍'}</Text>
+        </Pressable>
+      </View>
+
+      {error ? <Text style={styles.fuelError}>{error}</Text> : null}
+
+      {loading && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.fuelLoading}>Searching best prices…</Text>
+        </View>
+      )}
+
+      {!loading && searched && results.length === 0 && (
+        <View style={styles.placeholderContainer}>
+          <Text style={styles.emptyText}>No results found</Text>
+        </View>
+      )}
+
+      {results.map((product, i) => (
+        <Pressable
+          key={i}
+          style={styles.shopCard}
+          onPress={() => product.sourceUrl ? Linking.openURL(product.sourceUrl) : null}
+          accessibilityRole="button"
+          accessibilityLabel={`${product.title} from ${product.source}`}
+        >
+          <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
+          <View style={styles.shopCardRow}>
+            <Text style={styles.shopPrice}>{product.priceText}</Text>
+            <Text style={styles.shopSource}>{product.source}</Text>
+          </View>
+          {product.sourceUrl ? <Text style={styles.shopLink}>View →</Text> : null}
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+// ── Track Tab — Basic Expense Tracker ──
+function TrackTab() {
+  return (
+    <View style={styles.placeholderContainer}>
+      <Text style={styles.placeholderEmoji} aria-hidden>📊</Text>
+      <Text style={styles.placeholderTitle}>Track</Text>
       <Text style={styles.placeholderText}>Coming soon</Text>
     </View>
   );
@@ -233,19 +503,15 @@ export default function ClientDashboard() {
   const openTab = (tab: TabName) => {
     if (activeTab === tab) {
       // Close
-      Animated.timing(sheetAnim, { toValue: 0, duration: 300, useNativeDriver: false }).start(() => {
+      Animated.timing(sheetAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
         setActiveTab(null);
       });
     } else {
       setActiveTab(tab);
-      Animated.timing(sheetAnim, { toValue: 1, duration: 350, useNativeDriver: false }).start();
+      sheetAnim.setValue(0);
+      Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
     }
   };
-
-  const sheetTranslate = sheetAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [SHEET_HEIGHT, 0],
-  });
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
@@ -253,47 +519,44 @@ export default function ClientDashboard() {
       {activeTab && (
         <Animated.View style={[styles.sheet, {
           height: SHEET_HEIGHT,
-          transform: [{ translateY: sheetTranslate }],
+          opacity: sheetAnim,
         }]}>
-          {/* Glass header inside sheet */}
+          {/* Header inside sheet */}
           <View style={styles.sheetHeader}>
             <Text style={styles.title} accessibilityRole="header">{activeTab}</Text>
-            <Pressable onPress={async () => { await auth.logout(); if (typeof window !== 'undefined') window.location.reload(); }} style={styles.logoutBtn} accessibilityRole="button" accessibilityLabel="Logout">
-              <Text style={styles.logoutText}>Logout</Text>
-            </Pressable>
           </View>
           {/* Tab Content */}
           <View style={styles.tabContent}>
-            {activeTab === 'Jobs' ? <JobsTab /> : <PlaceholderTab name={activeTab} />}
+            {activeTab === 'Jobs' && <JobsTab />}
+            {activeTab === 'Fuel' && <FuelTab />}
+            {activeTab === 'Shop' && <ShopTab />}
+            {activeTab === 'Track' && <TrackTab />}
           </View>
         </Animated.View>
       )}
 
-      {/* Gradient fade at bottom — sits above content, below tab bar */}
-      <View style={styles.bottomFade} pointerEvents="none">
-        <View style={{
-          height: 60,
-          background: `linear-gradient(to bottom, transparent, ${COLORS.background})`,
-        } as any} />
-      </View>
-
-      {/* Bottom Tab Bar — always visible */}
-      <View style={styles.tabBar} accessibilityRole="tablist">
-        {(['Jobs', 'Fuel', 'Food', 'Goods', 'Services'] as TabName[]).map(tab => (
-          <Pressable
-            key={tab}
-            onPress={() => openTab(tab)}
-            style={[styles.tabItem, activeTab === tab && styles.tabItemActive]}
-            accessibilityRole="tab"
-            accessibilityLabel={`${tab} tab`}
-            accessibilityState={{ selected: activeTab === tab }}
-          >
-            <Text style={styles.tabIcon} aria-hidden>{TAB_ICONS[tab]}</Text>
-            <Text style={[styles.tabLabel, activeTab === tab && styles.tabLabelActive]}>
-              {tab}
-            </Text>
-          </Pressable>
-        ))}
+      {/* Bottom Tab Bar — centered rounded pill */}
+      <View style={styles.tabBarOuter}>
+        <View style={styles.tabBar} accessibilityRole="tablist">
+          {(['Jobs', 'Fuel', 'Shop', 'Track'] as TabName[]).map(tab => {
+            const isActive = activeTab === tab;
+            return (
+              <Pressable
+                key={tab}
+                onPress={() => openTab(tab)}
+                style={[styles.tabItem, isActive && styles.tabItemActive]}
+                accessibilityRole="tab"
+                accessibilityLabel={`${tab} tab`}
+                accessibilityState={{ selected: isActive }}
+              >
+                <Text style={styles.tabIcon} aria-hidden>{TAB_ICONS[tab]}</Text>
+                <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+                  {tab}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </Animated.View>
   );
@@ -303,12 +566,11 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 56,
-    backgroundColor: 'rgba(30, 30, 30, 0.88)',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    left: 12,
+    right: 12,
+    bottom: 100,
+    backgroundColor: 'rgba(30, 30, 30, 0.92)',
+    borderRadius: 20,
     overflow: 'hidden',
   },
   sheetHeader: {
@@ -356,29 +618,48 @@ const styles = StyleSheet.create({
   scrollContent: { padding: SPACING.lg, paddingBottom: 100 },
 
   // Tab bar
+  tabBarOuter: {
+    alignItems: 'center',
+    paddingBottom: 36,
+  },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(30,30,30,0.95)',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    paddingBottom: 4,
+    backgroundColor: 'rgba(30,30,30,0.92)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
   },
   tabItem: {
-    flex: 1,
     alignItems: 'center',
-    paddingVertical: 12,
-    minHeight: 48,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    minHeight: 56,
     justifyContent: 'center',
+    borderRadius: 999,
   },
-  tabItemActive: {},
-  tabIcon: { fontSize: 20, marginBottom: 2 },
+  tabItemActive: {
+    backgroundColor: 'rgba(56, 142, 60, 0.15)',
+    shadowColor: '#388E3C',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  tabIcon: { fontSize: 24, marginBottom: 3 },
   tabLabel: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
+    fontSize: 13,
     color: 'rgba(255,255,255,0.7)',
     letterSpacing: 0.5,
   },
-  tabLabelActive: { color: COLORS.accent },
+  tabLabelActive: {
+    color: '#fff',
+    textShadowColor: '#388E3C',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 8,
+  },
 
   // FAB
   fab: {
@@ -516,4 +797,102 @@ const styles = StyleSheet.create({
   placeholderEmoji: { fontSize: 48, marginBottom: 16 },
   placeholderTitle: { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.text, marginBottom: 8 },
   placeholderText: { fontFamily: FONTS.regular, fontSize: 16, color: 'rgba(255,255,255,0.4)' },
+
+  // Fuel tab
+  fuelSubtitle: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 12, textAlign: 'center' },
+  fuelLoading: { fontFamily: FONTS.regular, fontSize: 16, color: 'rgba(255,255,255,0.6)' },
+  fuelError: { fontFamily: FONTS.regular, fontSize: 15, color: '#EF5350', marginBottom: 12, textAlign: 'center' },
+  retryBtn: { paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)' },
+  retryText: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.text },
+  fuelCard: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.2)',
+  },
+  fuelCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  fuelType: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text },
+  fuelPrice: { fontFamily: FONTS.bold, fontSize: 22, color: '#66BB6A' },
+  fuelStation: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginBottom: 6 },
+  fuelCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fuelAddress: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', flex: 1, marginRight: 8 },
+  fuelDist: { fontFamily: FONTS.bold, fontSize: 13, color: 'rgba(255,255,255,0.6)' },
+
+  // Voice / Jobs flow
+  voiceSection: { alignItems: 'center', paddingVertical: 30 },
+  voiceTitle: { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.text, marginBottom: 8, textAlign: 'center' },
+  voiceHint: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 24 },
+  voiceError: { fontFamily: FONTS.regular, fontSize: 14, color: '#EF5350', marginTop: 12, textAlign: 'center' },
+  micBtn: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: 'rgba(56,142,60,0.2)', borderWidth: 2, borderColor: 'rgba(56,142,60,0.4)',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  micIcon: { fontSize: 36 },
+  recordingPulse: { marginVertical: 20 },
+  recordingDot: { fontSize: 40 },
+  stopBtn: {
+    paddingHorizontal: 28, paddingVertical: 12, borderRadius: 12,
+    backgroundColor: 'rgba(239,83,80,0.2)', borderWidth: 1, borderColor: 'rgba(239,83,80,0.4)',
+  },
+  stopText: { fontFamily: FONTS.bold, fontSize: 16, color: '#EF5350' },
+  transcriptBox: {
+    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)', width: '100%', marginBottom: 16,
+  },
+  transcriptInput: {
+    fontFamily: FONTS.regular, fontSize: 16, color: COLORS.text,
+    padding: 14, minHeight: 80, textAlignVertical: 'top',
+  },
+  confirmActions: { flexDirection: 'row', gap: 12 },
+  resultsHeader: { marginBottom: 12 },
+  jobsToggle: {
+    paddingVertical: 14, marginTop: 16, borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)', alignItems: 'center',
+  },
+  jobsToggleText: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)' },
+  newSearchBtn: {
+    alignSelf: 'center', marginTop: 20, paddingHorizontal: 24, paddingVertical: 12,
+    borderRadius: 12, backgroundColor: 'rgba(56,142,60,0.15)', borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.3)',
+  },
+  newSearchText: { fontFamily: FONTS.bold, fontSize: 15, color: '#66BB6A' },
+
+  // Business cards
+  bizCard: {
+    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 18,
+    marginBottom: 12, borderWidth: 1, borderColor: 'rgba(0,188,212,0.2)',
+  },
+  bizCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  bizName: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text, flex: 1, marginRight: 8 },
+  bizRating: { fontFamily: FONTS.bold, fontSize: 14, color: '#FFB300' },
+  bizRatingCount: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)' },
+  bizAddress: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.6)', marginBottom: 6 },
+  bizCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  bizDist: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  bizOpen: { fontFamily: FONTS.bold, fontSize: 13 },
+
+  // Shop tab
+  shopSearchWrap: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 16, marginBottom: 16,
+  },
+  shopInput: {
+    flex: 1, fontFamily: FONTS.regular, fontSize: 16, color: COLORS.text,
+    paddingVertical: 14,
+  },
+  shopSearchBtn: { padding: 8, marginLeft: 4 },
+  shopSearchIcon: { fontSize: 20 },
+  shopCard: {
+    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 18,
+    marginBottom: 12, borderWidth: 1, borderColor: 'rgba(0,188,212,0.15)',
+  },
+  shopTitle: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text, marginBottom: 8 },
+  shopCardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  shopPrice: { fontFamily: FONTS.bold, fontSize: 22, color: '#66BB6A' },
+  shopSource: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  shopLink: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.accent, marginTop: 4 },
 });

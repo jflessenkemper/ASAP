@@ -557,27 +557,14 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
     }))
   ).current;
 
-  // Pre-allocated cache arrays — avoids heap allocations in the animation loop.
-  // Sub-pixel precision (×10) for smooth motion without shaking.
-  const prevX = useRef(new Int32Array(labelCount)).current;
-  const prevY = useRef(new Int32Array(labelCount)).current;
-  const prevS = useRef(new Uint16Array(labelCount)).current;  // depthScale × 100
-  const prevO = useRef(new Uint8Array(labelCount)).current;   // opacity × 100
+  // Previous z-index cache — only update zIndex when it changes (avoids layout thrash)
   const prevZ = useRef(new Int8Array(labelCount)).current;
 
   useEffect(() => {
     startTimeRef.current = performance.now();
     const labels = labelsRef.current;
-    let lastFrame = 0;
 
     const animate = (now: number) => {
-      // Throttle to ~30fps
-      if (now - lastFrame < 32) {
-        rafRef.current = requestAnimationFrame(animate);
-        return;
-      }
-      lastFrame = now;
-
       const elapsed = (now - startTimeRef.current) / 1000;
 
       let labelIdx = 0;
@@ -606,24 +593,10 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
           const depthOpacity = baseOpacity * (1.0 - 0.6 * depthNorm);
           const depthScale = (0.8 + 0.2 * (1 - depthNorm)) * s;
 
-          // Sub-pixel precision (1 decimal place) to eliminate shaking.
-          // ×10 rounding gives 0.1px resolution — smooth enough, low GC.
-          const rx = (screenX * 10 + 0.5) | 0;
-          const ry = (screenY * 10 + 0.5) | 0;
-          const rs = (depthScale * 100 + 0.5) | 0;
-          const ro = (depthOpacity * 100 + 0.5) | 0;
-
-          if (prevX[labelIdx] !== rx || prevY[labelIdx] !== ry || prevS[labelIdx] !== rs) {
-            prevX[labelIdx] = rx;
-            prevY[labelIdx] = ry;
-            prevS[labelIdx] = rs;
-            el.style.transform = 'translate(-50%,-50%) translate(' + (rx / 10) + 'px,' + (ry / 10) + 'px) scale(' + (rs / 100) + ')';
-          }
-
-          if (prevO[labelIdx] !== ro) {
-            prevO[labelIdx] = ro;
-            el.style.opacity = (ro / 100) as unknown as string;
-          }
+          // GPU-composited transform — raw float precision, no rounding.
+          // translate3d triggers hardware acceleration for jitter-free motion.
+          el.style.transform = `translate(-50%,-50%) translate3d(${screenX}px, ${screenY}px, 0) scale(${depthScale})`;
+          el.style.opacity = String(depthOpacity);
 
           const zNorm = depth / maxD;
           const newZ = zNorm < 0
@@ -631,7 +604,7 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
             : Math.round(40 - zNorm * 39);
           if (prevZ[labelIdx] !== newZ) {
             prevZ[labelIdx] = newZ;
-            el.style.zIndex = newZ as unknown as string;
+            el.style.zIndex = String(newZ);
           }
 
           labelIdx++;
@@ -751,6 +724,7 @@ function SupportIntake({
     '⛽ Real-time fuel price comparisons nearby',
     '📦 Best prices on goods & essentials',
     '🍔 Exclusive deals on food & dining',
+    '📊 Track subscriptions, purchases & expenses',
   ];
   const [q2CharIndex, setQ2CharIndex] = useState(0);
   const [q2Done, setQ2Done] = useState(false);
@@ -1818,12 +1792,16 @@ function SupportIntake({
           pointerEvents: phase === 'loggingIn' ? 'auto' : 'none',
         } as any}
       >
-        <Text style={{
-          fontFamily: FONTS.bold, fontSize: 32, color: COLORS.accent,
-          letterSpacing: 2,
-        }}>
-          Logging in{loggingInDots}
-        </Text>
+        <View style={{ width: 48, height: 48 }}>
+          <div style={{
+            width: 48, height: 48,
+            border: '3px solid rgba(255,255,255,0.15)',
+            borderTopColor: '#388E3C',
+            borderRadius: '50%',
+            animation: 'login-spin 0.8s linear infinite',
+          } as any} />
+          <style>{`@keyframes login-spin { to { transform: rotate(360deg); } }`}</style>
+        </View>
       </Animated.View>
     </>
   );

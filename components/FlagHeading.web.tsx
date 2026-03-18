@@ -37,7 +37,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
 
     // Match display size to CSS size
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = window.devicePixelRatio || 1;
     canvas.width = rect.width * dpr;
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
@@ -149,7 +149,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
 
       const animate = (now: number) => {
         if (cancelled) return;
-        if (now - lastFrame < 55) {
+        if (now - lastFrame < 33) {
           rafRef.current = requestAnimationFrame(animate);
           return;
         }
@@ -185,7 +185,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
               lineHeight: 1.1,
               visibility: 'hidden' as const,
               userSelect: 'none' as const,
-              paddingRight: 24 * scale,
+              paddingRight: 80 * scale,
             }}
           >
             ASAP

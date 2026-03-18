@@ -143,6 +143,25 @@ export function updateLocation(latitude: number, longitude: number) {
   });
 }
 
+// ─── Fuel ───
+export interface FuelPriceCard {
+  fuelType: string;
+  fuelLabel: string;
+  pricePerLitre: number;
+  stationName: string;
+  stationBrand: string;
+  stationAddress: string;
+  stationLat: number;
+  stationLng: number;
+  distanceKm: number;
+}
+
+export function getFuelPrices(lat: number, lng: number, radius: number = 15) {
+  return request<{ prices: FuelPriceCard[] }>(
+    `/api/fuel/best-prices?lat=${lat}&lng=${lng}&radius=${radius}`
+  );
+}
+
 // ─── Jobs ───
 export interface JobPhoto {
   id: string;
@@ -152,6 +171,19 @@ export interface JobPhoto {
   uploaded_by: string;
   uploaded_by_type: 'client' | 'employee';
   created_at: string;
+}
+
+export interface Business {
+  name: string;
+  rating: number;
+  totalRatings: number;
+  address: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  placeId: string;
+  icon: string;
+  openNow: boolean | null;
 }
 
 export interface Job {
@@ -262,6 +294,38 @@ export function addTimelineEntry(jobId: string, description: string, event_type?
 
 export function getTimeline(jobId: string) {
   return request<TimelineEntry[]>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`);
+}
+
+export function transcribeAudio(audioBlob: Blob) {
+  const formData = new FormData();
+  formData.append('audio', audioBlob);
+  return request<{ text: string }>('/api/jobs/transcribe', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function findBusinesses(description: string, lat: number, lng: number) {
+  return request<{ businesses: Business[]; query: string }>('/api/jobs/find-businesses', {
+    method: 'POST',
+    body: JSON.stringify({ description, lat, lng }),
+  });
+}
+
+// ─── Shop ───
+export interface ProductResult {
+  title: string;
+  price: number | null;
+  priceText: string;
+  source: string;
+  sourceUrl: string;
+}
+
+export function searchProducts(query: string) {
+  return request<{ results: ProductResult[] }>('/api/shop/search', {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  });
 }
 
 // ─── Employees ───
