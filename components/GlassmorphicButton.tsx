@@ -29,11 +29,29 @@ function GlassContent({ label, pressed }: { label: string; pressed: boolean }) {
         <Text style={styles.label}>{label}</Text>
         <style>{`
           .dive-in-wrap {
+            position: relative;
             border-radius: 10px;
+            overflow: hidden;
             transition: box-shadow 0.2s;
           }
           .dive-in-wrap.pressed {
             box-shadow: 0 0 10px rgba(200, 200, 200, 0.2), 0 0 20px rgba(200, 200, 200, 0.08);
+          }
+          .dive-in-wrap::after {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+            animation: glass-shine-dive 4s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 1;
+          }
+          @keyframes glass-shine-dive {
+            0% { left: -100%; }
+            100% { left: 200%; }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .dive-in-wrap::after { animation: none; }
           }
         `}</style>
       </View>

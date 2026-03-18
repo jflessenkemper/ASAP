@@ -34,6 +34,9 @@ const isAppleDevice = typeof navigator !== 'undefined' &&
 const isMobileDevice = typeof navigator !== 'undefined' &&
   /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
+// Debug flag — set to true to show Dive In button on desktop
+const DEBUG_SHOW_DIVE_IN = true;
+
 // API base for MapKit token endpoint
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && window.location?.origin !== 'http://localhost:8081' ? '' : 'http://localhost:3001');
 
@@ -1336,6 +1339,7 @@ function SupportIntake({
         .greeting-afternoon { color: #2196F3; display: inline; }
         .greeting-evening { color: #CE93D8; display: inline; }
         .yes-btn {
+          position: relative;
           padding: 16px 52px;
           background: #388E3C;
           border: none;
@@ -1345,7 +1349,19 @@ function SupportIntake({
           font-size: 22px;
           letter-spacing: 2px;
           cursor: pointer;
+          overflow: hidden;
           transition: box-shadow 0.2s;
+        }
+        .yes-btn::after {
+          content: '';
+          position: absolute;
+          top: 0; left: -100%; width: 50%; height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent);
+          animation: glass-shine-yes 4s ease-in-out infinite;
+        }
+        @keyframes glass-shine-yes {
+          0% { left: -100%; }
+          100% { left: 200%; }
         }
         .yes-btn:hover { box-shadow: 0 0 14px rgba(56, 142, 60, 0.4); }
         .yes-btn:active, .yes-btn.pressed {
@@ -1423,6 +1439,7 @@ function SupportIntake({
         .apple-btn:hover { background: #1a1a1a; }
         @media (prefers-reduced-motion: reduce) {
           .social-signin-btn::after { animation: none; }
+          .yes-btn::after { animation: none; }
           .yes-btn, .no-btn, .social-signin-btn { transition: none; }
         }
       `}</style>
@@ -2219,7 +2236,7 @@ export default function HomeScreen() {
                     </Pressable>
                   </Animated.View>
               </Animated.View>
-              {isMobileDevice && (
+              {(isMobileDevice || DEBUG_SHOW_DIVE_IN) && (
                 <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
                   <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
                   <BouncingArrow />
