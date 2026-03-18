@@ -385,7 +385,7 @@ function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false }: { lo
         if ((window as any).google?.maps) init();
       } else {
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
         script.async = true;
         script.onload = init;
         document.head.appendChild(script);
@@ -413,10 +413,25 @@ function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false }: { lo
     if (!mapRef.current) return;
     if (useApple) {
       mapRef.current.isScrollEnabled = interactive;
-      mapRef.current.isZoomEnabled = interactive;
+      mapRef.current.isZoomEnabled = false;
       mapRef.current.isRotateEnabled = interactive;
     } else {
-      mapRef.current.setOptions({ gestureHandling: interactive ? 'auto' : 'none' });
+      if (interactive) {
+        const currentZoom = mapRef.current.getZoom();
+        mapRef.current.setOptions({
+          gestureHandling: 'auto',
+          scrollwheel: false,
+          minZoom: currentZoom,
+          maxZoom: currentZoom,
+        });
+      } else {
+        mapRef.current.setOptions({
+          gestureHandling: 'none',
+          scrollwheel: false,
+          minZoom: undefined,
+          maxZoom: undefined,
+        });
+      }
     }
   }, [interactive, useApple]);
 
@@ -759,11 +774,19 @@ function SupportIntake({
 
   const loginInProgressRef = useRef(false);
 
-  // ── Email sign-up form fields ──
+  // ── Email sign-up chat flow ──
+  const emailSteps = ['First Name', 'Last Name', 'Email', 'Location'] as const;
+  const [emailChatStep, setEmailChatStep] = useState(0);
+  const [emailChatCards, setEmailChatCards] = useState<string[]>([]);
+  const [emailChatInput, setEmailChatInput] = useState('');
   const [emailFormFirstName, setEmailFormFirstName] = useState('');
   const [emailFormLastName, setEmailFormLastName] = useState('');
   const [emailFormEmail, setEmailFormEmail] = useState('');
+  const [emailFormLocation, setEmailFormLocation] = useState('');
+  const [emailFormCoords, setEmailFormCoords] = useState<{ lat: number; lng: number } | null>(null);
   const emailFormFade = useRef(new Animated.Value(0)).current;
+  const autocompleteRef = useRef<any>(null);
+  const autocompleteInputRef = useRef<HTMLInputElement>(null);
 
   // ── Interval refs for tap-to-skip ──
   const greetingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -827,6 +850,11 @@ function SupportIntake({
     setEmailFormFirstName('');
     setEmailFormLastName('');
     setEmailFormEmail('');
+    setEmailFormLocation('');
+    setEmailFormCoords(null);
+    setEmailChatStep(0);
+    setEmailChatCards([]);
+    setEmailChatInput('');
     emailFormFade.setValue(0);
     onBack();
   }, [onBack]);
@@ -1125,6 +1153,14 @@ function SupportIntake({
   // ── Email button → show email form ──
   const handleEmailPress = useCallback(() => {
     setError('');
+    setEmailChatStep(0);
+    setEmailChatCards([]);
+    setEmailChatInput('');
+    setEmailFormFirstName('');
+    setEmailFormLastName('');
+    setEmailFormEmail('');
+    setEmailFormLocation('');
+    setEmailFormCoords(null);
     Animated.timing(pitchFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
       setPhase('emailForm');
       emailFormFade.setValue(0);
@@ -1132,16 +1168,97 @@ function SupportIntake({
     });
   }, []);
 
+  // ── Email chat: advance step ──
+  const handleEmailChatSend = useCallback(() => {
+    const val = emailChatInput.trim();
+    if (!val) return;
+    const step = emailChatStep;
+    if (step === 0) setEmailFormFirstName(val);
+    else if (step === 1) setEmailFormLastName(val);
+    else if (step === 2) {
+      if (!/\S+@\S+\.\S+/.test(val)) { setError('Please enter a valid email'); return; }
+      setEmailFormEmail(val);
+    }
+    // Location is handled by autocomplete place_changed, not this handler
+    setError('');
+    setEmailChatCards(prev => [...prev, val]);
+    setEmailChatInput('');
+    setEmailChatStep(step + 1);
+  }, [emailChatInput, emailChatStep]);
+
+  // ── Email chat: handle location selection from autocomplete ──
+  const handleLocationSelect = useCallback((address: string, lat: number, lng: number) => {
+    setEmailFormLocation(address);
+    setEmailFormCoords({ lat, lng });
+    if (onLocationUpdate) onLocationUpdate({ lat, lng });
+    setError('');
+    setEmailChatCards(prev => [...prev, address]);
+    setEmailChatInput('');
+    setEmailChatStep(prev => prev + 1);
+  }, [onLocationUpdate]);
+
+  // ── Init Google Places Autocomplete when on location step ──
+  useEffect(() => {
+    if (phase !== 'emailForm' || emailChatStep !== 3) return;
+    if (typeof window === 'undefined') return;
+
+    const initAutocomplete = () => {
+      const google = (window as any).google;
+      if (!google?.maps?.places || !autocompleteInputRef.current || autocompleteRef.current) return;
+      const ac = new google.maps.places.Autocomplete(autocompleteInputRef.current, {
+        types: ['address'],
+        componentRestrictions: { country: 'au' },
+      });
+      ac.addListener('place_changed', () => {
+        const place = ac.getPlace();
+        if (place?.formatted_address && place?.geometry?.location) {
+          handleLocationSelect(
+            place.formatted_address,
+            place.geometry.location.lat(),
+            place.geometry.location.lng()
+          );
+        }
+      });
+      autocompleteRef.current = ac;
+    };
+
+    // Ensure Google Maps + Places is loaded
+    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
+    if ((window as any).google?.maps?.places) {
+      initAutocomplete();
+    } else {
+      const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+      if (existing) {
+        // Reload with places library
+      }
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+      script.async = true;
+      script.onload = () => initAutocomplete();
+      document.head.appendChild(script);
+    }
+
+    return () => { autocompleteRef.current = null; };
+  }, [phase, emailChatStep, handleLocationSelect]);
+
   // ── Email sign-up submit ──
   const handleEmailSignUp = useCallback(async () => {
-    if (!emailFormFirstName.trim() || !emailFormLastName.trim() || !emailFormEmail.trim()) {
-      setError('Please fill in all fields');
+    if (!emailFormFirstName.trim() || !emailFormLastName.trim() || !emailFormEmail.trim() || !emailFormLocation.trim()) {
+      setError('Please complete all fields');
       return;
     }
     setLoading(true);
     setError('');
     try {
-      await auth.emailSignup(emailFormFirstName.trim(), emailFormLastName.trim(), emailFormEmail.trim());
+      await auth.emailSignup(
+        emailFormFirstName.trim(),
+        emailFormLastName.trim(),
+        emailFormEmail.trim(),
+        emailFormLocation.trim(),
+        emailFormCoords?.lat,
+        emailFormCoords?.lng,
+      );
+      if (emailFormCoords) setPreciseLocation(emailFormCoords);
       Animated.timing(emailFormFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
         setPhase('loggingIn');
         Animated.timing(loggingInFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
@@ -1150,7 +1267,7 @@ function SupportIntake({
       setError(err.message || 'Sign-up failed');
       setLoading(false);
     }
-  }, [emailFormFirstName, emailFormLastName, emailFormEmail, auth]);
+  }, [emailFormFirstName, emailFormLastName, emailFormEmail, emailFormLocation, emailFormCoords, auth]);
 
   // ── Common: send token to server, show logging-in animation ──
   const performSocialLogin = useCallback(async (
@@ -1549,7 +1666,7 @@ function SupportIntake({
         )}
       </Animated.View>
 
-      {/* ════ EMAIL SIGN-UP FORM ════ */}
+      {/* ════ EMAIL SIGN-UP CHAT FLOW ════ */}
       {phase === 'emailForm' && (
         <Animated.View style={{
           position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
@@ -1571,72 +1688,82 @@ function SupportIntake({
               {showEmoji ? emoji : ''}
             </div>
 
-            {/* Input fields */}
+            {/* Chat cards */}
             <div style={{
               display: 'flex', flexDirection: 'column' as const,
-              gap: 16, marginTop: 48, alignItems: 'center' as const,
-              width: '100%', maxWidth: 400, alignSelf: 'center' as const,
+              gap: 10, marginTop: 32, alignItems: 'center' as const,
+              width: '100%', maxWidth: 420, alignSelf: 'center' as const,
+              flex: 1, overflowY: 'auto' as const,
             }}>
-              <input
-                type="text"
-                placeholder="First Name"
-                value={emailFormFirstName}
-                onChange={(e) => setEmailFormFirstName(e.target.value)}
-                style={{
-                  width: '100%', padding: '14px 18px',
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  borderRadius: 10, color: '#fff',
-                  fontFamily: FONTS.regular, fontSize: 16,
-                  outline: 'none',
-                }}
-              />
-              <input
-                type="text"
-                placeholder="Last Name"
-                value={emailFormLastName}
-                onChange={(e) => setEmailFormLastName(e.target.value)}
-                style={{
-                  width: '100%', padding: '14px 18px',
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  borderRadius: 10, color: '#fff',
-                  fontFamily: FONTS.regular, fontSize: 16,
-                  outline: 'none',
-                }}
-              />
-              <input
-                type="email"
-                placeholder="Email"
-                value={emailFormEmail}
-                onChange={(e) => setEmailFormEmail(e.target.value)}
-                style={{
-                  width: '100%', padding: '14px 18px',
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  borderRadius: 10, color: '#fff',
-                  fontFamily: FONTS.regular, fontSize: 16,
-                  outline: 'none',
-                }}
-              />
+              {emailChatCards.map((card, i) => (
+                <div key={i} style={{
+                  width: '100%', padding: '12px 18px',
+                  background: 'rgba(255,255,255,0.10)',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: 12, color: '#fff',
+                  fontFamily: FONTS.regular, fontSize: 15,
+                }}>
+                  <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontFamily: FONTS.bold, textTransform: 'uppercase' as const, letterSpacing: 1 }}>
+                    {emailSteps[i]}
+                  </span>
+                  <div style={{ marginTop: 2 }}>{card}</div>
+                </div>
+              ))}
               {error ? (
                 <Text style={{ fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
               ) : null}
             </div>
 
-            {/* Sign up button pinned to bottom */}
+            {/* Bottom input or Sign Up button */}
             <div style={{
-              flex: 1, display: 'flex', alignItems: 'flex-end' as const,
-              justifyContent: 'center' as const, paddingBottom: 80,
+              paddingBottom: 32, paddingTop: 12,
+              width: '100%', maxWidth: 420, alignSelf: 'center' as const,
             }}>
-              <button
-                className="yes-btn"
-                onClick={handleEmailSignUp}
-                disabled={loading}
-                style={{ minWidth: 200 }}
-              >
-                {loading ? 'Signing up...' : 'Sign Up'}
-              </button>
+              {emailChatStep < 4 ? (
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <input
+                    ref={emailChatStep === 3 ? autocompleteInputRef : undefined}
+                    type={emailChatStep === 2 ? 'email' : 'text'}
+                    placeholder={emailSteps[emailChatStep]}
+                    value={emailChatInput}
+                    onChange={(e) => setEmailChatInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep < 3) handleEmailChatSend(); }}
+                    autoFocus
+                    style={{
+                      flex: 1, padding: '14px 18px',
+                      background: 'rgba(255,255,255,0.08)',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      borderRadius: 12, color: '#fff',
+                      fontFamily: FONTS.regular, fontSize: 16,
+                      outline: 'none',
+                    }}
+                  />
+                  {emailChatStep < 3 && (
+                    <button
+                      onClick={handleEmailChatSend}
+                      style={{
+                        padding: '14px 20px',
+                        background: 'rgba(0, 210, 255, 0.25)',
+                        border: '1px solid rgba(0, 210, 255, 0.4)',
+                        borderRadius: 12, color: '#fff',
+                        fontFamily: FONTS.bold, fontSize: 16,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      &#8594;
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  className="yes-btn"
+                  onClick={handleEmailSignUp}
+                  disabled={loading}
+                  style={{ width: '100%', minWidth: 200 }}
+                >
+                  {loading ? 'Signing up...' : 'Sign Up'}
+                </button>
+              )}
             </div>
           </div>
         </Animated.View>

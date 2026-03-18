@@ -106,10 +106,10 @@ export function socialLogin(provider: 'apple' | 'google', id_token: string, firs
   });
 }
 
-export function emailSignup(first_name: string, last_name: string, email: string) {
+export function emailSignup(first_name: string, last_name: string, email: string, address?: string, latitude?: number, longitude?: number) {
   return request<AuthResponse>('/api/auth/email-signup', {
     method: 'POST',
-    body: JSON.stringify({ first_name, last_name, email }),
+    body: JSON.stringify({ first_name, last_name, email, address, latitude, longitude }),
   });
 }
 
