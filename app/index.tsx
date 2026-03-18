@@ -1961,6 +1961,9 @@ export default function HomeScreen() {
   const [threeReady, setThreeReady] = useState(false);
   const appFade = useRef(new Animated.Value(0)).current;
 
+  // Splash screen gate — animations start only after splash lifts
+  const [splashGone, setSplashGone] = useState(false);
+
   // Animation state
   const [headingDone, setHeadingDone] = useState(false);
   const [typingDone, setTypingDone] = useState(false);
@@ -2007,10 +2010,26 @@ export default function HomeScreen() {
     }
   }, [auth.user, auth.userType]);
 
-  // Fade in app once Three.js is ready
+  // Fade in app once Three.js is ready — lift splash, then start animations
   useEffect(() => {
     if (threeReady) {
-      Animated.timing(appFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      // Show content instantly behind the splash
+      appFade.setValue(1);
+      // Fade out the splash overlay
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const splash = document.getElementById('splash');
+        if (splash) {
+          splash.style.opacity = '0';
+          setTimeout(() => {
+            splash.remove();
+            setSplashGone(true);
+          }, 500);
+        } else {
+          setSplashGone(true);
+        }
+      } else {
+        setSplashGone(true);
+      }
     }
   }, [threeReady]);
 
@@ -2165,7 +2184,7 @@ export default function HomeScreen() {
                     delay={300}
                     speed={60}
                     scale={uiScale}
-                    started={headingDone}
+                    started={splashGone && headingDone}
                     onComplete={() => setTypingDone(true)}
                   />
                   <View style={{ alignItems: 'center', marginTop: windowWidth < 600 ? 4 : 6, opacity: typingDone ? 1 : 0 }}>

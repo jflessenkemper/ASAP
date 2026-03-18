@@ -21,7 +21,10 @@
       }
       body {
         position: fixed;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         margin: 0;
         padding: 0;
         overflow: hidden;
@@ -32,12 +35,25 @@
         overscroll-behavior: none;
       }
       #root {
-        width: 100%;
-        height: 100%;
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         overflow: hidden;
         background-color: #212121;
         opacity: 0;
         transition: opacity 0.3s ease;
+      }
+      #splash {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background-color: #212121;
+        z-index: 99999;
+        transition: opacity 0.5s ease;
       }
       html::-webkit-scrollbar,
       body::-webkit-scrollbar,
@@ -58,6 +74,7 @@
     </style>
   </head>
   <body>
+    <div id="splash"></div>
     <div id="root"></div>
     <script>
       document.addEventListener('wheel', function(e) { e.preventDefault(); }, { passive: false });
