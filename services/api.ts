@@ -328,6 +328,17 @@ export function searchProducts(query: string) {
   });
 }
 
+export interface SearchHistoryEntry {
+  id: string;
+  query: string;
+  results: ProductResult[];
+  created_at: string;
+}
+
+export function getSearchHistory() {
+  return request<{ history: SearchHistoryEntry[] }>('/api/shop/history');
+}
+
 // ─── Employees ───
 export interface Earnings {
   today: number;

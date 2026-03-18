@@ -105,12 +105,14 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
     try {
       setError('');
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/wav';
+      const rec = new MediaRecorder(stream, { mimeType });
       chunks.current = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.current.push(e.data); };
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(chunks.current, { type: 'audio/webm' });
+        const blob = new Blob(chunks.current, { type: mimeType });
         setStep('transcribing');
         try {
           const result = await api.transcribeAudio(blob);
@@ -386,11 +388,11 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
           style={styles.fuelCard}
           onPress={() => onSelectStation?.(card)}
           accessibilityRole="button"
-          accessibilityLabel={`${card.fuelLabel} at ${card.stationName}, ${card.pricePerLitre.toFixed(1)} cents per litre`}
+          accessibilityLabel={`${card.fuelLabel} at ${card.stationName}, ${card.pricePerLitre.toFixed(3)} dollars per litre`}
         >
           <View style={styles.fuelCardHeader}>
             <Text style={styles.fuelType}>{card.fuelLabel}</Text>
-            <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(1)}¢/L</Text>
+            <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(3)}/L</Text>
           </View>
           <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
           <View style={styles.fuelCardFooter}>

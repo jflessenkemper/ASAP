@@ -185,17 +185,22 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
   const clockRef = useRef<THREE.Clock | null>(null);
   const renderRef = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; uniforms: any } | null>(null);
 
-  // Track window size to force full re-init on resize
-  const [resizeKey, setResizeKey] = useState(0);
+  // Lightweight resize handler — just update renderer + camera, no full re-init
   useEffect(() => {
-    let timeout: ReturnType<typeof setTimeout>;
     const onResize = () => {
-      clearTimeout(timeout);
-      timeout = setTimeout(() => setResizeKey(k => k + 1), 200);
+      if (!renderRef.current) return;
+      const { renderer, camera } = renderRef.current;
+      const container = containerRef.current as unknown as HTMLDivElement;
+      if (!container || !(container instanceof HTMLElement)) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width === 0 || height === 0) return;
+      renderer.setSize(width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
     };
     window.addEventListener('resize', onResize);
     return () => {
-      clearTimeout(timeout);
       window.removeEventListener('resize', onResize);
     };
   }, []);
