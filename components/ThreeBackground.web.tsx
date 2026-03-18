@@ -436,7 +436,7 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
     return () => {
       cleanupRef.current?.();
     };
-  }, [resizeKey]);
+  }, []);
 
   return (
     <View
