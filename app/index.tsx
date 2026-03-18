@@ -1720,7 +1720,14 @@ function SupportIntake({
               width: '100%', maxWidth: 420, alignSelf: 'center' as const,
             }}>
               {emailChatStep < 4 ? (
-                <div style={{ display: 'flex', gap: 10 }}>
+                <div style={{
+                  position: 'relative' as const,
+                  display: 'flex',
+                  alignItems: 'center' as const,
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: 999,
+                }}>
                   <input
                     ref={emailChatStep === 3 ? autocompleteInputRef : undefined}
                     type={emailChatStep === 2 ? 'email' : 'text'}
@@ -1730,36 +1737,45 @@ function SupportIntake({
                     onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep < 3) handleEmailChatSend(); }}
                     autoFocus
                     style={{
-                      flex: 1, padding: '14px 18px',
-                      background: 'rgba(255,255,255,0.08)',
-                      border: '1px solid rgba(255,255,255,0.2)',
-                      borderRadius: 12, color: '#fff',
+                      flex: 1, padding: '14px 20px',
+                      paddingRight: 56,
+                      background: 'transparent',
+                      border: 'none',
+                      borderRadius: 999,
+                      color: '#fff',
                       fontFamily: FONTS.regular, fontSize: 16,
                       outline: 'none',
                     }}
                   />
-                  {emailChatStep < 3 && (
-                    <button
-                      onClick={handleEmailChatSend}
-                      style={{
-                        padding: '14px 20px',
-                        background: 'rgba(0, 210, 255, 0.25)',
-                        border: '1px solid rgba(0, 210, 255, 0.4)',
-                        borderRadius: 12, color: '#fff',
-                        fontFamily: FONTS.bold, fontSize: 16,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      &#8594;
-                    </button>
-                  )}
+                  <button
+                    onClick={emailChatStep < 3 ? handleEmailChatSend : undefined}
+                    style={{
+                      position: 'absolute' as const,
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: 40, height: 40,
+                      borderRadius: '50%',
+                      background: 'rgba(0, 210, 255, 0.3)',
+                      border: '1px solid rgba(0, 210, 255, 0.5)',
+                      color: '#fff',
+                      fontFamily: FONTS.bold, fontSize: 18,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center' as const,
+                      justifyContent: 'center' as const,
+                      padding: 0,
+                    }}
+                  >
+                    &#8594;
+                  </button>
                 </div>
               ) : (
                 <button
                   className="yes-btn"
                   onClick={handleEmailSignUp}
                   disabled={loading}
-                  style={{ width: '100%', minWidth: 200 }}
+                  style={{ width: '100%', minWidth: 200, borderRadius: 999 }}
                 >
                   {loading ? 'Signing up...' : 'Sign Up'}
                 </button>

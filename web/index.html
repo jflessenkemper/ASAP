@@ -13,10 +13,15 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>ASAP</title>
     <style>
-      html, body, #root {
-        width: 100%;
+      html {
         height: 100%;
-        height: 100dvh;
+        margin: 0;
+        padding: 0;
+        background-color: #212121;
+      }
+      body {
+        position: fixed;
+        inset: 0;
         margin: 0;
         padding: 0;
         overflow: hidden;
@@ -25,21 +30,23 @@
         -moz-osx-font-smoothing: grayscale;
         touch-action: none;
         overscroll-behavior: none;
-        -ms-overflow-style: none;
-        scrollbar-width: none;
       }
-      /* Fill safe-area gaps with background color on notched devices */
-      body::before {
-        content: '';
-        position: fixed;
-        top: 0; left: 0; right: 0; bottom: 0;
+      #root {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
         background-color: #212121;
-        z-index: -1;
+        opacity: 0;
+        transition: opacity 0.3s ease;
       }
       html::-webkit-scrollbar,
       body::-webkit-scrollbar,
       #root::-webkit-scrollbar {
         display: none;
+      }
+      body, #root {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
       }
       *:not(input):not(textarea):not([contenteditable="true"]) {
         -webkit-user-select: none;

@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { Slot } from 'expo-router';
 import { useFonts } from 'expo-font';
 import {
@@ -18,6 +18,14 @@ export default function RootLayout() {
     Jost_700Bold,
     Jost_700Bold_Italic,
   });
+
+  // Reveal #root once fonts are loaded (prevents Times New Roman flash)
+  useEffect(() => {
+    if (fontsLoaded && Platform.OS === 'web' && typeof document !== 'undefined') {
+      const root = document.getElementById('root');
+      if (root) root.style.opacity = '1';
+    }
+  }, [fontsLoaded]);
 
   if (!fontsLoaded) {
     return (

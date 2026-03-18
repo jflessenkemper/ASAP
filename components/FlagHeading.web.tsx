@@ -19,8 +19,17 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
   useEffect(() => {
     if (typeof window === 'undefined' || !canvasRef.current) return;
 
+    let cancelled = false;
+
+    // Wait for fonts to be ready before drawing text on canvas
+    document.fonts.ready.then(() => {
+      if (cancelled || !canvasRef.current) return;
+      startRendering();
+    });
+
+    function startRendering() {
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const canvas = canvasRef.current;
+    const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d')!;
 
     // Clear any previous frame content before re-initializing
@@ -28,7 +37,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
 
     // Match display size to CSS size
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = rect.width * dpr;
     canvas.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
@@ -37,16 +46,15 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
     const H = rect.height;
     const fontSize = 260 * scale;
 
-    // Source flag image — use canvas-matched resolution for crisp rendering
-    const flagW = Math.max(1024, Math.ceil(W * dpr));
-    const flagH = Math.max(640, Math.ceil(H * dpr));
+    // Source flag image — match display canvas resolution
+    const flagW = Math.ceil(W * dpr);
+    const flagH = Math.ceil(H * dpr);
     const srcCanvas = document.createElement('canvas');
     srcCanvas.width = flagW;
     srcCanvas.height = flagH;
 
     const img = new Image();
     const dataUri = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(AUSTRALIAN_FLAG_SVG)))}`;
-    let cancelled = false;
     img.onload = () => {
       if (cancelled) return;
       const srcCtx = srcCanvas.getContext('2d')!;
@@ -153,6 +161,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
       rafRef.current = requestAnimationFrame(animate);
     };
     img.src = dataUri;
+    } // end startRendering
 
     return () => {
       cancelled = true;
@@ -163,7 +172,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
   return (
     <View style={styles.container} accessibilityRole="header" accessibilityLabel="ASAP">
       <div style={{ position: 'relative' as const, display: 'inline-block' as const }}>
-          {/* Invisible text to size the container */}
+          {/* Invisible text to size the container — extra paddingRight for italic overhang */}
           <div
             aria-hidden="true"
             style={{
@@ -176,6 +185,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
               lineHeight: 1.1,
               visibility: 'hidden' as const,
               userSelect: 'none' as const,
+              paddingRight: 24 * scale,
             }}
           >
             ASAP
