@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   noteSend: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.accentDark,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 8,

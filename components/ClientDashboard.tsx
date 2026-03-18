@@ -213,10 +213,10 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
           </View>
           {error ? <Text style={styles.voiceError}>{error}</Text> : null}
           <View style={styles.confirmActions}>
-            <Pressable onPress={reset} style={styles.cancelBtn} accessibilityRole="button">
+            <Pressable onPress={reset} style={styles.cancelBtn} accessibilityRole="button" accessibilityLabel="Start over">
               <Text style={styles.cancelText}>Start Over</Text>
             </Pressable>
-            <Pressable onPress={findBusinesses} style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }]} accessibilityRole="button">
+            <Pressable onPress={findBusinesses} style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Find businesses">
               <Text style={styles.submitText}>Find Businesses</Text>
             </Pressable>
           </View>
@@ -671,7 +671,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.accentDark,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -886,7 +886,7 @@ const styles = StyleSheet.create({
     flex: 1, fontFamily: FONTS.regular, fontSize: 16, color: COLORS.text,
     paddingVertical: 14,
   },
-  shopSearchBtn: { padding: 8, marginLeft: 4 },
+  shopSearchBtn: { padding: 12, marginLeft: 4, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   shopSearchIcon: { fontSize: 20 },
   shopCard: {
     backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 18,

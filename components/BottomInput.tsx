@@ -6,6 +6,7 @@ interface BottomInputProps {
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
+  accessibilityLabel?: string;
   type?: 'text' | 'email' | 'tel' | 'password' | 'textarea';
   onSubmit?: () => void;
   fade?: Animated.Value;
@@ -15,6 +16,7 @@ export default function BottomInput({
   value,
   onChangeText,
   placeholder = '',
+  accessibilityLabel,
   type = 'text',
   onSubmit,
   fade,
@@ -39,7 +41,7 @@ export default function BottomInput({
       value={value}
       onChange={e => onChangeText((e.target as HTMLTextAreaElement).value)}
       placeholder={placeholder}
-      aria-label={placeholder}
+      aria-label={accessibilityLabel || placeholder}
       style={{
         ...inputStyle,
         minHeight: 120,
@@ -55,7 +57,7 @@ export default function BottomInput({
         if (e.key === 'Enter' && onSubmit) onSubmit();
       }}
       placeholder={placeholder}
-      aria-label={placeholder}
+      aria-label={accessibilityLabel || placeholder}
       style={inputStyle}
     />
   );

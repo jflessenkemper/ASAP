@@ -401,16 +401,18 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
     const clock = new THREE.Clock();
     clockRef.current = clock;
     renderRef.current = { renderer, scene, camera, uniforms };
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     let firstFrame = true;
     const animate = () => {
       frameIdRef.current = requestAnimationFrame(animate);
       if (pausedRef.current && !firstFrame) return;
-      uniforms.uTime.value = clock.getElapsedTime();
+      uniforms.uTime.value = prefersReduced ? 0 : clock.getElapsedTime();
       renderer.render(scene, camera);
       if (firstFrame) {
         firstFrame = false;
         onReadyRef.current?.();
+        if (prefersReduced) return; // Render once then stop
       }
     };
     animate();

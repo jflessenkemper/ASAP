@@ -563,9 +563,10 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
   useEffect(() => {
     startTimeRef.current = performance.now();
     const labels = labelsRef.current;
+    const prefersReduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const animate = (now: number) => {
-      const elapsed = (now - startTimeRef.current) / 1000;
+      const elapsed = prefersReduced ? 0 : (now - startTimeRef.current) / 1000;
 
       let labelIdx = 0;
       for (let ri = 0; ri < ORBIT_RINGS.length; ri++) {
@@ -615,6 +616,10 @@ const OrbitCloud = React.memo(function OrbitCloud({ opacity, scale = 1, accentCo
     };
 
     rafRef.current = requestAnimationFrame(animate);
+    if (prefersReduced) {
+      // Render one frame at t=0 then stop
+      return () => cancelAnimationFrame(rafRef.current);
+    }
     return () => cancelAnimationFrame(rafRef.current);
   }, []);
 
@@ -764,6 +769,20 @@ function SupportIntake({
   const emailFormFade = useRef(new Animated.Value(0)).current;
   const autocompleteRef = useRef<any>(null);
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
+
+  // Escape key to close email form overlay (WCAG 2.1.2)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && phase === 'emailForm') {
+        setPhase('pitch');
+        Animated.timing(emailFormFade, { toValue: 0, duration: 200, useNativeDriver: true }).start();
+        Animated.timing(pitchFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [phase]);
 
   // ── Interval refs for tap-to-skip ──
   const greetingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1568,8 +1587,8 @@ function SupportIntake({
             flexDirection: 'row', justifyContent: 'center', gap: 20,
           }}>
             <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
-              <button className="no-btn" onClick={handleNo}>No</button>
-              <button className="yes-btn" onClick={handleYes}>Yes</button>
+              <button className="no-btn" onClick={handleNo} aria-label="No, skip this question">No</button>
+              <button className="yes-btn" onClick={handleYes} aria-label="Yes, I want to know best prices">Yes</button>
             </div>
           </Animated.View>
         )}
@@ -1582,8 +1601,8 @@ function SupportIntake({
             flexDirection: 'row', justifyContent: 'center', gap: 20,
           }}>
             <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
-              <button className="no-btn" onClick={handleQ2No}>No</button>
-              <button className="yes-btn" onClick={handleQ2Yes}>Yes</button>
+              <button className="no-btn" onClick={handleQ2No} aria-label="No, skip this question">No</button>
+              <button className="yes-btn" onClick={handleQ2Yes} aria-label="Yes, I need help with services">Yes</button>
             </div>
           </Animated.View>
         )}
@@ -1722,6 +1741,7 @@ function SupportIntake({
                     ref={emailChatStep === 3 ? autocompleteInputRef : undefined}
                     type={emailChatStep === 2 ? 'email' : 'text'}
                     placeholder={emailSteps[emailChatStep]}
+                    aria-label={`Enter your ${emailSteps[emailChatStep]}`}
                     value={emailChatInput}
                     onChange={(e) => setEmailChatInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep < 3) handleEmailChatSend(); }}
@@ -1740,12 +1760,13 @@ function SupportIntake({
                   <button
                     onClick={emailChatStep < 3 ? handleEmailChatSend : undefined}
                     disabled={!emailChatInput.trim()}
+                    aria-label="Send"
                     style={{
                       position: 'absolute' as const,
                       right: 6,
                       top: '50%',
                       transform: 'translateY(-50%)',
-                      width: 40, height: 40,
+                      width: 44, height: 44,
                       borderRadius: '50%',
                       background: emailChatInput.trim() ? '#388E3C' : 'rgba(255,255,255,0.1)',
                       border: 'none',
@@ -1799,7 +1820,8 @@ function SupportIntake({
             borderRadius: '50%',
             animation: 'login-spin 0.8s linear infinite',
           } as any} />
-          <style>{`@keyframes login-spin { to { transform: rotate(360deg); } }`}</style>
+          <style>{`@keyframes login-spin { to { transform: rotate(360deg); } }
+            @media (prefers-reduced-motion: reduce) { [style*="login-spin"] { animation: none !important; } }`}</style>
         </View>
       </Animated.View>
     </>
@@ -1890,10 +1912,10 @@ function EmployeeLogin({
       {step === 'credentials' ? (
         <>
           <Animated.View style={{ position: 'absolute', bottom: 150, left: 24, right: 24, opacity: fadeIn }}>
-            <BottomInput value={username} onChangeText={setUsername} placeholder="Username" type="text" />
+            <BottomInput value={username} onChangeText={setUsername} placeholder="Username" accessibilityLabel="Username" type="text" />
           </Animated.View>
           <Animated.View style={{ position: 'absolute', bottom: 90, left: 24, right: 24, opacity: fadeIn }}>
-            <BottomInput value={password} onChangeText={setPassword} placeholder="Password" type="password" onSubmit={handleLogin} />
+            <BottomInput value={password} onChangeText={setPassword} placeholder="Password" accessibilityLabel="Password" type="password" onSubmit={handleLogin} />
           </Animated.View>
         </>
       ) : (
@@ -1905,7 +1927,7 @@ function EmployeeLogin({
             A 6-digit code was sent to your email
           </div>
           <Animated.View style={{ position: 'absolute', bottom: 90, left: 24, right: 24, opacity: fadeIn }}>
-            <BottomInput value={code} onChangeText={setCode} placeholder="000000" type="text" onSubmit={handleVerify} />
+            <BottomInput value={code} onChangeText={setCode} placeholder="000000" accessibilityLabel="6-digit verification code" type="text" onSubmit={handleVerify} />
           </Animated.View>
         </>
       )}
@@ -2103,6 +2125,18 @@ export default function HomeScreen() {
       useNativeDriver: true,
     }).start(() => setEmpPanelVisible(false));
   };
+
+  // Escape key to close overlays (WCAG 2.1.2)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (empPanelVisible) { handleCloseEmpPanel(); return; }
+      if (topPanelVisible) { handleCloseTopPanel(); return; }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [empPanelVisible, topPanelVisible]);
 
   const handleScreen1Press = (e: any) => {
     const { pageX, pageY } = e.nativeEvent;

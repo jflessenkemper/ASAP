@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── Send an OTA update for JS-only changes (instant, no rebuild) ──
   update:
@@ -24,7 +28,10 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - run: eas update --branch preview --message "${{ github.event.head_commit.message }}"
+      - name: Publish OTA update
+        run: eas update --branch preview --message "$COMMIT_MSG"
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
 
   # ── Full native builds (iOS + Android) for internal testing ──
   build:

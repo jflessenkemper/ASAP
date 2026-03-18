@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 15,
   },
-  btn: { backgroundColor: COLORS.accent, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8 },
+  btn: { backgroundColor: COLORS.accentDark, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8 },
   btnText: { fontFamily: FONTS.bold, fontSize: 13, color: '#fff' },
   message: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.accent, textAlign: 'center', marginTop: 8 },
 });
