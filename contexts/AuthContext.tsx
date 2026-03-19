@@ -26,16 +26,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: null,
   });
 
-  // Restore session on mount (uses httpOnly cookie automatically)
+  // No auto-restore: always start on the hero screen.
+  // Sessions are still valid (cookie persists), but user must
+  // explicitly sign in each visit.
   useEffect(() => {
-    api.getMe()
-      .then(({ userType, user }) => {
-        setState({ isLoading: false, userType, user, token: null });
-      })
-      .catch(() => {
-        api.setToken(null);
-        setState({ isLoading: false, userType: null, user: null, token: null });
-      });
+    setState({ isLoading: false, userType: null, user: null, token: null });
   }, []);
 
   const socialLogin = useCallback(async (provider: 'apple' | 'google', idToken: string, firstName?: string, lastName?: string, accessToken?: string) => {

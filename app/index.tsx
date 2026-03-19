@@ -1198,10 +1198,30 @@ function SupportIntake({
     if (phase !== 'emailForm' || emailChatStep !== 3) return;
     if (typeof window === 'undefined') return;
 
+    let cancelled = false;
+
     const initAutocomplete = () => {
+      if (cancelled) return;
       const google = (window as any).google;
-      if (!google?.maps?.places || !autocompleteInputRef.current || autocompleteRef.current) return;
-      const ac = new google.maps.places.Autocomplete(autocompleteInputRef.current, {
+      if (!google?.maps?.places) return;
+      // Wait for the ref to be attached after render
+      const input = autocompleteInputRef.current;
+      if (!input) {
+        // Retry once after a microtask (Safari needs the render to flush)
+        requestAnimationFrame(() => {
+          if (cancelled) return;
+          const el = autocompleteInputRef.current;
+          if (!el || !google?.maps?.places) return;
+          attachAutocomplete(google, el);
+        });
+        return;
+      }
+      attachAutocomplete(google, input);
+    };
+
+    const attachAutocomplete = (google: any, input: HTMLInputElement) => {
+      if (cancelled || autocompleteRef.current) return;
+      const ac = new google.maps.places.Autocomplete(input, {
         types: ['address'],
         componentRestrictions: { country: 'au' },
       });
@@ -1223,18 +1243,25 @@ function SupportIntake({
     if ((window as any).google?.maps?.places) {
       initAutocomplete();
     } else {
-      const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+      const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]') as HTMLScriptElement | null;
       if (existing) {
-        // Reload with places library
+        // Script tag exists — wait for it to load then init
+        existing.addEventListener('load', initAutocomplete);
+        // In case it already loaded between the check and addEventListener
+        if ((window as any).google?.maps?.places) initAutocomplete();
+      } else {
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+        script.async = true;
+        script.onload = () => initAutocomplete();
+        document.head.appendChild(script);
       }
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
-      script.async = true;
-      script.onload = () => initAutocomplete();
-      document.head.appendChild(script);
     }
 
-    return () => { autocompleteRef.current = null; };
+    return () => {
+      cancelled = true;
+      autocompleteRef.current = null;
+    };
   }, [phase, emailChatStep, handleLocationSelect]);
 
   // ── Email sign-up submit ──
