@@ -738,6 +738,7 @@ function SupportIntake({
   const q1Fade = useRef(new Animated.Value(1)).current;
   const mapFade = useRef(new Animated.Value(0)).current;
   const [preciseLocation, setPreciseLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const preciseLocationRef = useRef<{ lat: number; lng: number } | null>(null);
   const q2ButtonsFade = useRef(new Animated.Value(0)).current;
   const q3ButtonsFade = useRef(new Animated.Value(0)).current;
   const topicCloudFade = useRef(new Animated.Value(0)).current;
@@ -745,8 +746,8 @@ function SupportIntake({
   const q3Fade = useRef(new Animated.Value(0)).current;
   const signInFade = useRef(new Animated.Value(0)).current;
 
-  // ── Phase: 'pitch' or 'loggingIn' or 'emailForm' ──
-  const [phase, setPhase] = useState<'pitch' | 'loggingIn' | 'emailForm'>('pitch');
+  // ── Phase: 'pitch' or 'loggingIn' ──
+  const [phase, setPhase] = useState<'pitch' | 'loggingIn'>('pitch');
   const pitchFade = useRef(new Animated.Value(1)).current;
   const loggingInFade = useRef(new Animated.Value(0)).current;
 
@@ -755,70 +756,6 @@ function SupportIntake({
   const [loggingInDots, setLoggingInDots] = useState('');
 
   const loginInProgressRef = useRef(false);
-
-  // ── Email sign-up chat flow ──
-  const emailSteps = ['Location', 'First Name', 'Last Name', 'Email'] as const;
-  const emailPrompts = [
-    "Hey! 👋 Where are you located? 📍",
-    "Nice! What's your first name?",
-    "Great to meet you! And your last name?",
-    "Almost done! What's your email address? 📧",
-  ];
-  const emailFollowUps: Record<number, (val: string) => string> = {
-    0: () => 'Got it! 📍',
-    1: (v: string) => `Hey ${v}! 😊`,
-    2: () => 'Perfect, thanks!',
-    3: () => "Awesome, you're all set!",
-  };
-  type ChatMsg = { from: 'bot' | 'user'; text: string };
-  const [emailChatStep, setEmailChatStep] = useState(0);
-  const [emailChatMessages, setEmailChatMessages] = useState<ChatMsg[]>([]);
-  const [emailChatCards, setEmailChatCards] = useState<string[]>([]);
-  const [emailChatInput, setEmailChatInput] = useState('');
-  const [emailBotTyping, setEmailBotTyping] = useState(false);
-  const emailChatScrollRef = useRef<HTMLDivElement>(null);
-  const [emailFormFirstName, setEmailFormFirstName] = useState('');
-  const [emailFormLastName, setEmailFormLastName] = useState('');
-  const [emailFormEmail, setEmailFormEmail] = useState('');
-  const [emailFormLocation, setEmailFormLocation] = useState('');
-  const [emailFormCoords, setEmailFormCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const emailFormFade = useRef(new Animated.Value(0)).current;
-  const autocompleteRef = useRef<any>(null);
-  const autocompleteInputRef = useRef<HTMLInputElement>(null);
-
-  // Auto-scroll chat to bottom
-  useEffect(() => {
-    if (emailChatScrollRef.current) {
-      emailChatScrollRef.current.scrollTop = emailChatScrollRef.current.scrollHeight;
-    }
-  }, [emailChatMessages, emailBotTyping]);
-
-  // Show first bot message when email form opens
-  useEffect(() => {
-    if (phase !== 'emailForm') return;
-    if (emailChatMessages.length === 0 && emailChatStep === 0) {
-      setEmailBotTyping(true);
-      const timer = setTimeout(() => {
-        setEmailBotTyping(false);
-        setEmailChatMessages([{ from: 'bot', text: emailPrompts[0] }]);
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [phase]);
-
-  // Escape key to close email form overlay (WCAG 2.1.2)
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && phase === 'emailForm') {
-        setPhase('pitch');
-        Animated.timing(emailFormFade, { toValue: 0, duration: 200, useNativeDriver: true }).start();
-        Animated.timing(pitchFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-      }
-    };
-    document.addEventListener('keydown', handleEsc);
-    return () => document.removeEventListener('keydown', handleEsc);
-  }, [phase]);
 
   // ── Interval refs for tap-to-skip ──
   const greetingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -879,15 +816,6 @@ function SupportIntake({
     signInFade.setValue(0);
     pitchFade.setValue(1);
     setError('');
-    setEmailFormFirstName('');
-    setEmailFormLastName('');
-    setEmailFormEmail('');
-    setEmailFormLocation('');
-    setEmailFormCoords(null);
-    setEmailChatStep(0);
-    setEmailChatCards([]);
-    setEmailChatInput('');
-    emailFormFade.setValue(0);
     onBack();
   }, [onBack]);
 
@@ -1033,6 +961,7 @@ function SupportIntake({
         (pos) => {
           const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setPreciseLocation(loc);
+          preciseLocationRef.current = loc;
           onLocationUpdate?.(loc);
           setTimeout(proceedToQ2, 400);
         },
@@ -1191,185 +1120,9 @@ function SupportIntake({
     }
   }, []);
 
-  // ── Email button → show email form ──
-  const handleEmailPress = useCallback(() => {
-    setError('');
-    setEmailChatStep(0);
-    setEmailChatMessages([]);
-    setEmailChatCards([]);
-    setEmailChatInput('');
-    setEmailBotTyping(false);
-    setEmailFormFirstName('');
-    setEmailFormLastName('');
-    setEmailFormEmail('');
-    setEmailFormLocation('');
-    setEmailFormCoords(null);
-    Animated.timing(pitchFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
-      setPhase('emailForm');
-      emailFormFade.setValue(0);
-      Animated.timing(emailFormFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-    });
-  }, []);
-
-  // ── Email chat: advance step ──
-  const handleEmailChatSend = useCallback(() => {
-    const val = emailChatInput.trim();
-    if (!val) return;
-    const step = emailChatStep;
-    // Step 0 = Location (handled by autocomplete place_changed, not this handler)
-    if (step === 1) setEmailFormFirstName(val);
-    else if (step === 2) setEmailFormLastName(val);
-    else if (step === 3) {
-      if (!/\S+@\S+\.\S+/.test(val)) { setError('Please enter a valid email'); return; }
-      setEmailFormEmail(val);
-    }
-    setError('');
-    setEmailChatCards(prev => [...prev, val]);
-    setEmailChatInput('');
-
-    // Add user message bubble
-    setEmailChatMessages(prev => [...prev, { from: 'user', text: val }]);
-    const nextStep = step + 1;
-    setEmailChatStep(nextStep);
-
-    // Bot follow-up + next prompt after typing delay
-    setEmailBotTyping(true);
-    setTimeout(() => {
-      setEmailBotTyping(false);
-      const followUp = emailFollowUps[step]?.(val);
-      const msgs: ChatMsg[] = [];
-      if (followUp) msgs.push({ from: 'bot', text: followUp });
-      if (nextStep < 4) msgs.push({ from: 'bot', text: emailPrompts[nextStep] });
-      setEmailChatMessages(prev => [...prev, ...msgs]);
-    }, 600 + Math.random() * 400);
-  }, [emailChatInput, emailChatStep]);
-
-  // ── Email chat: handle location selection from autocomplete ──
-  const handleLocationSelect = useCallback((address: string, lat: number, lng: number) => {
-    setEmailFormLocation(address);
-    setEmailFormCoords({ lat, lng });
-    if (onLocationUpdate) onLocationUpdate({ lat, lng });
-    setError('');
-    setEmailChatCards(prev => [...prev, address]);
-    setEmailChatInput('');
-
-    // Add user message bubble
-    setEmailChatMessages(prev => [...prev, { from: 'user', text: address }]);
-    const nextStep = emailChatStep + 1;
-    setEmailChatStep(nextStep);
-
-    // Bot follow-up + next prompt after typing delay
-    setEmailBotTyping(true);
-    setTimeout(() => {
-      setEmailBotTyping(false);
-      const msgs: ChatMsg[] = [{ from: 'bot', text: emailFollowUps[0](address) }];
-      if (nextStep < 4) msgs.push({ from: 'bot', text: emailPrompts[nextStep] });
-      setEmailChatMessages(prev => [...prev, ...msgs]);
-    }, 600);
-  }, [onLocationUpdate, emailChatStep]);
-
-  // ── Init Google Places Autocomplete when on location step ──
-  useEffect(() => {
-    if (phase !== 'emailForm' || emailChatStep !== 0) return;
-    if (typeof window === 'undefined') return;
-
-    let cancelled = false;
-
-    const initAutocomplete = () => {
-      if (cancelled) return;
-      const google = (window as any).google;
-      if (!google?.maps?.places) return;
-      // Wait for the ref to be attached after render
-      const input = autocompleteInputRef.current;
-      if (!input) {
-        // Retry once after a microtask (Safari needs the render to flush)
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-          const el = autocompleteInputRef.current;
-          if (!el || !google?.maps?.places) return;
-          attachAutocomplete(google, el);
-        });
-        return;
-      }
-      attachAutocomplete(google, input);
-    };
-
-    const attachAutocomplete = (google: any, input: HTMLInputElement) => {
-      if (cancelled || autocompleteRef.current) return;
-      const ac = new google.maps.places.Autocomplete(input, {
-        types: ['address'],
-        componentRestrictions: { country: 'au' },
-      });
-      ac.addListener('place_changed', () => {
-        const place = ac.getPlace();
-        if (place?.formatted_address && place?.geometry?.location) {
-          handleLocationSelect(
-            place.formatted_address,
-            place.geometry.location.lat(),
-            place.geometry.location.lng()
-          );
-        }
-      });
-      autocompleteRef.current = ac;
-    };
-
-    // Ensure Google Maps + Places is loaded
-    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
-    if ((window as any).google?.maps?.places) {
-      initAutocomplete();
-    } else {
-      const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]') as HTMLScriptElement | null;
-      if (existing) {
-        // Script tag exists — wait for it to load then init
-        existing.addEventListener('load', initAutocomplete);
-        // In case it already loaded between the check and addEventListener
-        if ((window as any).google?.maps?.places) initAutocomplete();
-      } else {
-        const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
-        script.async = true;
-        script.onload = () => initAutocomplete();
-        document.head.appendChild(script);
-      }
-    }
-
-    return () => {
-      cancelled = true;
-      autocompleteRef.current = null;
-    };
-  }, [phase, emailChatStep, handleLocationSelect]);
-
-  // ── Email sign-up submit ──
-  const handleEmailSignUp = useCallback(async () => {
-    if (!emailFormFirstName.trim() || !emailFormLastName.trim() || !emailFormEmail.trim() || !emailFormLocation.trim()) {
-      setError('Please complete all fields');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      await auth.emailSignup(
-        emailFormFirstName.trim(),
-        emailFormLastName.trim(),
-        emailFormEmail.trim(),
-        emailFormLocation.trim(),
-        emailFormCoords?.lat,
-        emailFormCoords?.lng,
-      );
-      if (emailFormCoords) setPreciseLocation(emailFormCoords);
-      Animated.timing(emailFormFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => {
-        setPhase('loggingIn');
-        Animated.timing(loggingInFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-      });
-    } catch (err: any) {
-      setError(err.message || 'Sign-up failed');
-      setLoading(false);
-    }
-  }, [emailFormFirstName, emailFormLastName, emailFormEmail, emailFormLocation, emailFormCoords, auth]);
-
   // ── Common: send token to server, show logging-in animation ──
   const performSocialLogin = useCallback(async (
-    provider: 'apple' | 'google',
+    provider: 'apple' | 'google' | 'facebook',
     idToken: string,
     firstName?: string,
     lastName?: string,
@@ -1406,6 +1159,49 @@ function SupportIntake({
     document.head.appendChild(script);
   }, []);
 
+  // ── Load Facebook SDK on web ──
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if ((window as any).FB) return;
+    const existing = document.querySelector('script[src*="connect.facebook.net"]');
+    if (existing) return;
+    (window as any).fbAsyncInit = () => {
+      (window as any).FB.init({
+        appId: process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || '',
+        cookie: true,
+        xfbml: false,
+        version: 'v19.0',
+      });
+    };
+    const script = document.createElement('script');
+    script.src = 'https://connect.facebook.net/en_US/sdk.js';
+    script.async = true;
+    document.head.appendChild(script);
+  }, []);
+
+  // ── Facebook Sign-In ──
+  const handleFacebookSignIn = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const FB = (window as any).FB;
+      if (!FB) throw new Error('Facebook SDK not loaded');
+      const loginResponse: any = await new Promise((resolve, reject) => {
+        FB.login((res: any) => {
+          if (res.status === 'connected') resolve(res);
+          else reject(new Error('Sign-in cancelled'));
+        }, { scope: 'public_profile,email' });
+      });
+      const accessToken = loginResponse.authResponse.accessToken;
+      await performSocialLogin('facebook', '', undefined, undefined, accessToken);
+    } catch (err: any) {
+      if (err.message !== 'Sign-in cancelled') {
+        setError(err.message || 'Sign-in failed');
+      }
+      setLoading(false);
+    }
+  }, []);
+
   // ── "Logging in" animation ──
   useEffect(() => {
     if (phase !== 'loggingIn') return;
@@ -1416,7 +1212,7 @@ function SupportIntake({
     }, 500);
     const timeout = setTimeout(() => {
       clearInterval(interval);
-      onComplete(preciseLocation);
+      onComplete(preciseLocationRef.current);
     }, 2500);
     return () => { clearInterval(interval); clearTimeout(timeout); };
   }, [phase]);
@@ -1475,22 +1271,7 @@ function SupportIntake({
           transition: background 0.2s;
         }
         .no-btn:hover { background: #363636; }
-        .email-btn {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          padding: 10px 20px;
-          background: transparent;
-          border: 1px solid rgba(255,255,255,0.25);
-          border-radius: 10px;
-          color: rgba(255,255,255,0.7);
-          font-family: ${FONTS.regular};
-          font-size: 15px;
-          cursor: pointer;
-          transition: background 0.2s, border-color 0.2s;
-        }
-        .email-btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.4); }
+
         .social-signin-btn {
           position: relative;
           display: flex;
@@ -1532,6 +1313,12 @@ function SupportIntake({
           color: #FFFFFF;
         }
         .apple-btn:hover { background: #1a1a1a; }
+        .facebook-btn {
+          background: #1877F2;
+          border: 1px solid rgba(255,255,255,0.1);
+          color: #FFFFFF;
+        }
+        .facebook-btn:hover { background: #1565C0; }
         @media (prefers-reduced-motion: reduce) {
           .social-signin-btn::after { animation: none; }
           .yes-btn::after { animation: none; }
@@ -1719,26 +1506,20 @@ function SupportIntake({
                 alignItems: 'center',
               }}>
                 <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' as const }}>
-                  <button className="email-btn" onClick={handleEmailPress} aria-label="Sign up with Email">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
-                    Email
+                  <button
+                    className="social-signin-btn google-btn"
+                    onClick={handleGoogleSignIn}
+                    disabled={loading}
+                    aria-label="Sign up with Google"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 48 48">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                    </svg>
+                    {loading ? 'Signing up...' : 'Sign up with Google'}
                   </button>
-                  {Platform.OS === 'ios' && (
-                    <button
-                      className="social-signin-btn google-btn"
-                      onClick={handleGoogleSignIn}
-                      disabled={loading}
-                      aria-label="Sign up with Google"
-                    >
-                      <svg width="20" height="20" viewBox="0 0 48 48">
-                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                      </svg>
-                      {loading ? 'Signing up...' : 'Sign up with Google'}
-                    </button>
-                  )}
                   {Platform.OS === 'ios' ? (
                     <button
                       className="social-signin-btn apple-btn"
@@ -1751,22 +1532,18 @@ function SupportIntake({
                       </svg>
                       {loading ? 'Signing up...' : 'Sign up with Apple'}
                     </button>
-                  ) : (
-                    <button
-                      className="social-signin-btn google-btn"
-                      onClick={handleGoogleSignIn}
-                      disabled={loading}
-                      aria-label="Sign up with Google"
-                    >
-                      <svg width="20" height="20" viewBox="0 0 48 48">
-                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                      </svg>
-                      {loading ? 'Signing up...' : 'Sign up with Google'}
-                    </button>
-                  )}
+                  ) : null}
+                  <button
+                    className="social-signin-btn facebook-btn"
+                    onClick={handleFacebookSignIn}
+                    disabled={loading}
+                    aria-label="Sign up with Facebook"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="#FFFFFF">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                    </svg>
+                    {loading ? 'Signing up...' : 'Sign up with Facebook'}
+                  </button>
                 </div>
                 {error ? (
                   <Text style={{ marginTop: 12, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
@@ -1776,185 +1553,6 @@ function SupportIntake({
           </>
         )}
       </Animated.View>
-
-      {/* ════ EMAIL SIGN-UP CHAT FLOW ════ */}
-      {phase === 'emailForm' && (
-        <Animated.View style={{
-          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-          opacity: emailFormFade,
-          pointerEvents: 'auto',
-        } as any}>
-          <style>{`
-            .chat-typing-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.5); animation: chat-dot-bounce 1.4s infinite ease-in-out both; }
-            .chat-typing-dot:nth-child(1) { animation-delay: 0s; }
-            .chat-typing-dot:nth-child(2) { animation-delay: 0.2s; }
-            .chat-typing-dot:nth-child(3) { animation-delay: 0.4s; }
-            @keyframes chat-dot-bounce { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
-            @media (prefers-reduced-motion: reduce) { .chat-typing-dot { animation: none; opacity: 0.5; } }
-            .chat-msg { animation: chat-msg-in 0.3s ease-out; }
-            @keyframes chat-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-          `}</style>
-          <div style={{
-            display: 'flex', flexDirection: 'column' as const,
-            height: '100%', paddingTop: '3%', paddingLeft: 16, paddingRight: 16,
-          }}>
-            {/* Compact greeting */}
-            <div style={{
-              fontFamily: FONTS.bold, fontSize: Math.max(20, 32 * vScale), fontWeight: 700,
-              color: '#FFFFFF', userSelect: 'none' as const,
-              textAlign: 'center' as const, marginBottom: 8,
-            }}>
-              {fullText.slice(0, whiteChars)}
-              <span className={gradientClass}>{coloredText.slice(0, coloredChars)}</span>
-              {showEmoji ? emoji : ''}
-            </div>
-
-            {/* Chat messages */}
-            <div ref={emailChatScrollRef} style={{
-              display: 'flex', flexDirection: 'column' as const,
-              gap: 12, marginTop: 8,
-              width: '100%', maxWidth: 480, alignSelf: 'center' as const,
-              flex: 1, overflowY: 'auto' as const,
-              paddingRight: 4, paddingBottom: 8,
-              scrollbarWidth: 'none' as const,
-            }}>
-              {emailChatMessages.map((msg, i) => (
-                <div key={i} className="chat-msg" style={{
-                  display: 'flex',
-                  flexDirection: 'row' as const,
-                  justifyContent: msg.from === 'user' ? 'flex-end' : 'flex-start',
-                  alignItems: 'flex-end' as const,
-                  gap: 8,
-                }}>
-                  {msg.from === 'bot' && (
-                    <div style={{
-                      width: 28, height: 28, borderRadius: 14,
-                      background: 'linear-gradient(135deg, #388E3C, #2E7D32)',
-                      display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
-                      fontSize: 13, flexShrink: 0,
-                      boxShadow: '0 2px 8px rgba(56,142,60,0.3)',
-                    }}>⚡</div>
-                  )}
-                  <div style={{
-                    maxWidth: '80%',
-                    padding: '10px 16px',
-                    borderRadius: msg.from === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                    background: msg.from === 'user'
-                      ? 'linear-gradient(135deg, #388E3C, #2E7D32)'
-                      : 'rgba(255,255,255,0.08)',
-                    border: msg.from === 'user' ? 'none' : '1px solid rgba(255,255,255,0.12)',
-                    color: '#fff',
-                    fontFamily: FONTS.regular, fontSize: 15,
-                    lineHeight: '1.45',
-                    boxShadow: msg.from === 'user' ? '0 2px 12px rgba(56,142,60,0.25)' : 'none',
-                  }}>
-                    {msg.text}
-                  </div>
-                </div>
-              ))}
-              {emailBotTyping && (
-                <div className="chat-msg" style={{ display: 'flex', flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 8 }}>
-                  <div style={{
-                    width: 28, height: 28, borderRadius: 14,
-                    background: 'linear-gradient(135deg, #388E3C, #2E7D32)',
-                    display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
-                    fontSize: 13, flexShrink: 0,
-                    boxShadow: '0 2px 8px rgba(56,142,60,0.3)',
-                  }}>⚡</div>
-                  <div style={{
-                    padding: '12px 18px',
-                    borderRadius: '16px 16px 16px 4px',
-                    background: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    display: 'flex', gap: 5,
-                  }}>
-                    <span className="chat-typing-dot" />
-                    <span className="chat-typing-dot" />
-                    <span className="chat-typing-dot" />
-                  </div>
-                </div>
-              )}
-              {error ? (
-                <Text style={{ fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
-              ) : null}
-            </div>
-
-            {/* Bottom input or Sign Up button */}
-            <div style={{
-              paddingBottom: 32, paddingTop: 12,
-              width: '100%', maxWidth: 480, alignSelf: 'center' as const,
-            }}>
-              {emailChatStep < 4 ? (
-                <div style={{
-                  position: 'relative' as const,
-                  display: 'flex',
-                  alignItems: 'center' as const,
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  borderRadius: 999,
-                }}>
-                  <input
-                    ref={emailChatStep === 0 ? autocompleteInputRef : undefined}
-                    type={emailChatStep === 3 ? 'email' : 'text'}
-                    placeholder={emailChatStep === 0 ? 'Start typing your address...' : emailChatStep === 1 ? 'Type your first name...' : emailChatStep === 2 ? 'Type your last name...' : 'you@example.com'}
-                    aria-label={`Enter your ${emailSteps[emailChatStep]}`}
-                    value={emailChatInput}
-                    onChange={(e) => setEmailChatInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep > 0) handleEmailChatSend(); }}
-                    autoFocus
-                    style={{
-                      flex: 1, padding: '14px 20px',
-                      paddingRight: 56,
-                      background: 'transparent',
-                      border: 'none',
-                      borderRadius: 999,
-                      color: '#fff',
-                      fontFamily: FONTS.regular, fontSize: 16,
-                      outline: 'none',
-                    }}
-                  />
-                  <button
-                    onClick={emailChatStep > 0 ? handleEmailChatSend : undefined}
-                    disabled={!emailChatInput.trim() || emailChatStep === 0}
-                    aria-label="Send"
-                    style={{
-                      position: 'absolute' as const,
-                      right: 6,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      width: 44, height: 44,
-                      borderRadius: '50%',
-                      background: emailChatInput.trim() ? '#388E3C' : 'rgba(255,255,255,0.1)',
-                      border: 'none',
-                      color: '#fff',
-                      cursor: emailChatInput.trim() ? 'pointer' : 'default',
-                      display: 'flex',
-                      alignItems: 'center' as const,
-                      justifyContent: 'center' as const,
-                      padding: 0,
-                      transition: 'background 0.2s',
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke={emailChatInput.trim() ? '#fff' : 'rgba(255,255,255,0.3)'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'stroke 0.2s' }}>
-                      <line x1="22" y1="2" x2="11" y2="13" />
-                      <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                    </svg>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  className="yes-btn"
-                  onClick={handleEmailSignUp}
-                  disabled={loading}
-                  style={{ width: '100%', minWidth: 200, borderRadius: 999 }}
-                >
-                  {loading ? 'Signing up...' : "Let's Go! 🚀"}
-                </button>
-              )}
-            </div>
-          </div>
-        </Animated.View>
-      )}
 
       {/* ════ LOGGING IN ANIMATION ════ */}
       <Animated.View
@@ -2183,6 +1781,13 @@ export default function HomeScreen() {
       setShowClientTabs(true);
       setMapBlurVisible(false);
       intakeFade.setValue(0);
+      // Zoom & tilt the map if we have the user's location
+      if (auth.user.latitude && auth.user.longitude) {
+        const loc = { lat: Number(auth.user.latitude), lng: Number(auth.user.longitude) };
+        setMapLocation(loc);
+        setMapZoom(15);
+        setMapTilt(45);
+      }
     }
   }, [auth.user, auth.userType]);
 

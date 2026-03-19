@@ -99,7 +99,7 @@ export interface AuthResponse {
   user: ClientUser | EmployeeUser;
 }
 
-export function socialLogin(provider: 'apple' | 'google', id_token: string, first_name?: string, last_name?: string, access_token?: string) {
+export function socialLogin(provider: 'apple' | 'google' | 'facebook', id_token: string, first_name?: string, last_name?: string, access_token?: string) {
   return request<AuthResponse>('/api/auth/social', {
     method: 'POST',
     body: JSON.stringify({ provider, id_token, access_token, first_name, last_name }),
