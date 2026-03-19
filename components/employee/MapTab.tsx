@@ -231,7 +231,7 @@ export default function MapTab() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, position: 'relative' },
+  container: { flex: 1, position: 'relative', backgroundColor: COLORS.background },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorText: { fontFamily: FONTS.regular, color: '#EF5350', fontSize: 16 },
   legend: {

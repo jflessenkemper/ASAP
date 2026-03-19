@@ -565,7 +565,7 @@ export default function ClientDashboard() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
+  container: { flex: 1, backgroundColor: COLORS.background, justifyContent: 'flex-end' },
   sheet: {
     position: 'absolute',
     left: 12,
@@ -616,7 +616,7 @@ const styles = StyleSheet.create({
     bottom: 56,
     zIndex: 10,
   },
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: COLORS.background },
   scrollContent: { padding: SPACING.lg, paddingBottom: 100 },
 
   // Tab bar

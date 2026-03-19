@@ -187,7 +187,7 @@ export default function ProfileTab() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingBottom: 80 },
   bannerWrap: { width: '100%', height: 160 },
   bannerImg: { width: '100%', height: '100%', resizeMode: 'cover' },

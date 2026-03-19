@@ -115,7 +115,7 @@ export default function EarningsTab() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: SPACING.lg, paddingBottom: 80 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontFamily: FONTS.regular, fontSize: 16, color: 'rgba(255,255,255,0.6)' },

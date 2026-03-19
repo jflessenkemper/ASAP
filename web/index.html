@@ -8,6 +8,7 @@
       content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1.00001,viewport-fit=cover"
     />
     <meta name="theme-color" content="#212121" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#212121" />
     <meta name="background-color" content="#212121" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,8 +16,12 @@
     <style>
       html {
         height: 100%;
+        min-height: -webkit-fill-available;
+        min-height: 100dvh;
         margin: 0;
         padding: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
         background-color: #212121;
       }
       body {
@@ -28,6 +33,8 @@
         margin: 0;
         padding: 0;
         overflow: hidden;
+        min-height: -webkit-fill-available;
+        min-height: 100dvh;
         background-color: #212121;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -40,6 +47,8 @@
         right: 0;
         bottom: 0;
         left: 0;
+        min-height: -webkit-fill-available;
+        min-height: 100dvh;
         overflow: hidden;
         background-color: #212121;
         opacity: 0;
@@ -51,6 +60,8 @@
         right: 0;
         bottom: 0;
         left: 0;
+        min-height: -webkit-fill-available;
+        min-height: 100dvh;
         background-color: #212121;
         z-index: 99999;
         transition: opacity 0.5s ease;

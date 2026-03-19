@@ -452,5 +452,6 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#212121',
   },
 });

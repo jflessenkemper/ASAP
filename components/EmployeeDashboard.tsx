@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoutText: { fontFamily: FONTS.regular, color: COLORS.text, fontSize: 14, letterSpacing: 1 },
-  content: { flex: 1 },
+  content: { flex: 1, backgroundColor: COLORS.background },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.06)',

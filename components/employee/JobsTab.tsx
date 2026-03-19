@@ -389,7 +389,7 @@ export default function JobsTab() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: COLORS.background },
   scrollContent: { padding: SPACING.lg, paddingBottom: 80 },
   sectionTitle: {
     fontFamily: FONTS.bold,
