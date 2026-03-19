@@ -2278,7 +2278,7 @@ export default function HomeScreen() {
                     </Pressable>
                   </Animated.View>
               </Animated.View>
-              {(isMobileDevice || DEBUG_SHOW_DIVE_IN) && (
+              {(
                 <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
                   <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
                   <BouncingArrow />
