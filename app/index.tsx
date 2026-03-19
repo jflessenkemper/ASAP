@@ -757,17 +757,17 @@ function SupportIntake({
   const loginInProgressRef = useRef(false);
 
   // ── Email sign-up chat flow ──
-  const emailSteps = ['First Name', 'Last Name', 'Email', 'Location'] as const;
+  const emailSteps = ['Location', 'First Name', 'Last Name', 'Email'] as const;
   const emailPrompts = [
-    "Hey! 👋 What's your first name?",
-    "Nice to meet you! And your last name?",
-    "Great! What's your email address? 📧",
-    "Almost done! Where are you located? 📍",
+    "Hey! 👋 Where are you located? 📍",
+    "Nice! What's your first name?",
+    "Great to meet you! And your last name?",
+    "Almost done! What's your email address? 📧",
   ];
   const emailFollowUps: Record<number, (val: string) => string> = {
-    0: (v: string) => `Hey ${v}! 😊`,
-    1: () => 'Perfect, thanks!',
-    2: () => 'Got it! ✓',
+    0: () => 'Got it! 📍',
+    1: (v: string) => `Hey ${v}! 😊`,
+    2: () => 'Perfect, thanks!',
     3: () => "Awesome, you're all set!",
   };
   type ChatMsg = { from: 'bot' | 'user'; text: string };
@@ -1013,30 +1013,39 @@ function SupportIntake({
     return () => { cancelled = true; };
   }, [q3Done]);
 
-  // ── Handle Q1 Yes → request location, fade out Q1, then Q2 ──
+  // ── Handle Q1 Yes → request location, wait for prompt, fade out Q1, then Q2 ──
   const handleYes = () => {
     setPitchStep('q1yes');
     Animated.timing(buttonsFade, { toValue: 0, duration: 400, useNativeDriver: true }).start();
-    // Request browser geolocation
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setPreciseLocation(loc);
-          onLocationUpdate?.(loc);
-        },
-        () => {},
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    }
-    setTimeout(() => {
+
+    const proceedToQ2 = () => {
       Animated.parallel([
         Animated.timing(q1Fade, { toValue: 0, duration: 500, useNativeDriver: true }),
         Animated.timing(mapFade, { toValue: 0, duration: 500, useNativeDriver: true }),
       ]).start(() => {
         setPitchStep('q2');
       });
-    }, 800);
+    };
+
+    // Request browser geolocation — wait for user to accept/deny before moving on
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setPreciseLocation(loc);
+          onLocationUpdate?.(loc);
+          setTimeout(proceedToQ2, 400);
+        },
+        () => {
+          // Permission denied or error — still proceed
+          setTimeout(proceedToQ2, 400);
+        },
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+    } else {
+      // No geolocation API — proceed immediately
+      setTimeout(proceedToQ2, 800);
+    }
   };
 
   // ── Handle Q1 No → reset and go back ──
@@ -1207,13 +1216,13 @@ function SupportIntake({
     const val = emailChatInput.trim();
     if (!val) return;
     const step = emailChatStep;
-    if (step === 0) setEmailFormFirstName(val);
-    else if (step === 1) setEmailFormLastName(val);
-    else if (step === 2) {
+    // Step 0 = Location (handled by autocomplete place_changed, not this handler)
+    if (step === 1) setEmailFormFirstName(val);
+    else if (step === 2) setEmailFormLastName(val);
+    else if (step === 3) {
       if (!/\S+@\S+\.\S+/.test(val)) { setError('Please enter a valid email'); return; }
       setEmailFormEmail(val);
     }
-    // Location is handled by autocomplete place_changed, not this handler
     setError('');
     setEmailChatCards(prev => [...prev, val]);
     setEmailChatInput('');
@@ -1246,19 +1255,22 @@ function SupportIntake({
 
     // Add user message bubble
     setEmailChatMessages(prev => [...prev, { from: 'user', text: address }]);
-    setEmailChatStep(prev => prev + 1);
+    const nextStep = emailChatStep + 1;
+    setEmailChatStep(nextStep);
 
-    // Bot follow-up after typing delay
+    // Bot follow-up + next prompt after typing delay
     setEmailBotTyping(true);
     setTimeout(() => {
       setEmailBotTyping(false);
-      setEmailChatMessages(prev => [...prev, { from: 'bot', text: emailFollowUps[3](address) }]);
+      const msgs: ChatMsg[] = [{ from: 'bot', text: emailFollowUps[0](address) }];
+      if (nextStep < 4) msgs.push({ from: 'bot', text: emailPrompts[nextStep] });
+      setEmailChatMessages(prev => [...prev, ...msgs]);
     }, 600);
-  }, [onLocationUpdate]);
+  }, [onLocationUpdate, emailChatStep]);
 
   // ── Init Google Places Autocomplete when on location step ──
   useEffect(() => {
-    if (phase !== 'emailForm' || emailChatStep !== 3) return;
+    if (phase !== 'emailForm' || emailChatStep !== 0) return;
     if (typeof window === 'undefined') return;
 
     let cancelled = false;
@@ -1882,13 +1894,13 @@ function SupportIntake({
                   borderRadius: 999,
                 }}>
                   <input
-                    ref={emailChatStep === 3 ? autocompleteInputRef : undefined}
-                    type={emailChatStep === 2 ? 'email' : 'text'}
-                    placeholder={emailChatStep === 0 ? 'Type your name...' : emailChatStep === 1 ? 'Type your last name...' : emailChatStep === 2 ? 'you@example.com' : 'Start typing your address...'}
+                    ref={emailChatStep === 0 ? autocompleteInputRef : undefined}
+                    type={emailChatStep === 3 ? 'email' : 'text'}
+                    placeholder={emailChatStep === 0 ? 'Start typing your address...' : emailChatStep === 1 ? 'Type your first name...' : emailChatStep === 2 ? 'Type your last name...' : 'you@example.com'}
                     aria-label={`Enter your ${emailSteps[emailChatStep]}`}
                     value={emailChatInput}
                     onChange={(e) => setEmailChatInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep < 3) handleEmailChatSend(); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && emailChatStep > 0) handleEmailChatSend(); }}
                     autoFocus
                     style={{
                       flex: 1, padding: '14px 20px',
@@ -1902,8 +1914,8 @@ function SupportIntake({
                     }}
                   />
                   <button
-                    onClick={emailChatStep < 3 ? handleEmailChatSend : undefined}
-                    disabled={!emailChatInput.trim()}
+                    onClick={emailChatStep > 0 ? handleEmailChatSend : undefined}
+                    disabled={!emailChatInput.trim() || emailChatStep === 0}
                     aria-label="Send"
                     style={{
                       position: 'absolute' as const,
