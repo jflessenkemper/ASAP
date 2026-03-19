@@ -758,9 +758,25 @@ function SupportIntake({
 
   // ── Email sign-up chat flow ──
   const emailSteps = ['First Name', 'Last Name', 'Email', 'Location'] as const;
+  const emailPrompts = [
+    "Hey! 👋 What's your first name?",
+    "Nice to meet you! And your last name?",
+    "Great! What's your email address? 📧",
+    "Almost done! Where are you located? 📍",
+  ];
+  const emailFollowUps: Record<number, (val: string) => string> = {
+    0: (v: string) => `Hey ${v}! 😊`,
+    1: () => 'Perfect, thanks!',
+    2: () => 'Got it! ✓',
+    3: () => "Awesome, you're all set!",
+  };
+  type ChatMsg = { from: 'bot' | 'user'; text: string };
   const [emailChatStep, setEmailChatStep] = useState(0);
+  const [emailChatMessages, setEmailChatMessages] = useState<ChatMsg[]>([]);
   const [emailChatCards, setEmailChatCards] = useState<string[]>([]);
   const [emailChatInput, setEmailChatInput] = useState('');
+  const [emailBotTyping, setEmailBotTyping] = useState(false);
+  const emailChatScrollRef = useRef<HTMLDivElement>(null);
   const [emailFormFirstName, setEmailFormFirstName] = useState('');
   const [emailFormLastName, setEmailFormLastName] = useState('');
   const [emailFormEmail, setEmailFormEmail] = useState('');
@@ -769,6 +785,26 @@ function SupportIntake({
   const emailFormFade = useRef(new Animated.Value(0)).current;
   const autocompleteRef = useRef<any>(null);
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-scroll chat to bottom
+  useEffect(() => {
+    if (emailChatScrollRef.current) {
+      emailChatScrollRef.current.scrollTop = emailChatScrollRef.current.scrollHeight;
+    }
+  }, [emailChatMessages, emailBotTyping]);
+
+  // Show first bot message when email form opens
+  useEffect(() => {
+    if (phase !== 'emailForm') return;
+    if (emailChatMessages.length === 0 && emailChatStep === 0) {
+      setEmailBotTyping(true);
+      const timer = setTimeout(() => {
+        setEmailBotTyping(false);
+        setEmailChatMessages([{ from: 'bot', text: emailPrompts[0] }]);
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  }, [phase]);
 
   // Escape key to close email form overlay (WCAG 2.1.2)
   useEffect(() => {
@@ -1150,8 +1186,10 @@ function SupportIntake({
   const handleEmailPress = useCallback(() => {
     setError('');
     setEmailChatStep(0);
+    setEmailChatMessages([]);
     setEmailChatCards([]);
     setEmailChatInput('');
+    setEmailBotTyping(false);
     setEmailFormFirstName('');
     setEmailFormLastName('');
     setEmailFormEmail('');
@@ -1179,7 +1217,22 @@ function SupportIntake({
     setError('');
     setEmailChatCards(prev => [...prev, val]);
     setEmailChatInput('');
-    setEmailChatStep(step + 1);
+
+    // Add user message bubble
+    setEmailChatMessages(prev => [...prev, { from: 'user', text: val }]);
+    const nextStep = step + 1;
+    setEmailChatStep(nextStep);
+
+    // Bot follow-up + next prompt after typing delay
+    setEmailBotTyping(true);
+    setTimeout(() => {
+      setEmailBotTyping(false);
+      const followUp = emailFollowUps[step]?.(val);
+      const msgs: ChatMsg[] = [];
+      if (followUp) msgs.push({ from: 'bot', text: followUp });
+      if (nextStep < 4) msgs.push({ from: 'bot', text: emailPrompts[nextStep] });
+      setEmailChatMessages(prev => [...prev, ...msgs]);
+    }, 600 + Math.random() * 400);
   }, [emailChatInput, emailChatStep]);
 
   // ── Email chat: handle location selection from autocomplete ──
@@ -1190,7 +1243,17 @@ function SupportIntake({
     setError('');
     setEmailChatCards(prev => [...prev, address]);
     setEmailChatInput('');
+
+    // Add user message bubble
+    setEmailChatMessages(prev => [...prev, { from: 'user', text: address }]);
     setEmailChatStep(prev => prev + 1);
+
+    // Bot follow-up after typing delay
+    setEmailBotTyping(true);
+    setTimeout(() => {
+      setEmailBotTyping(false);
+      setEmailChatMessages(prev => [...prev, { from: 'bot', text: emailFollowUps[3](address) }]);
+    }, 600);
   }, [onLocationUpdate]);
 
   // ── Init Google Places Autocomplete when on location step ──
@@ -1709,42 +1772,96 @@ function SupportIntake({
           opacity: emailFormFade,
           pointerEvents: 'auto',
         } as any}>
+          <style>{`
+            .chat-typing-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.5); animation: chat-dot-bounce 1.4s infinite ease-in-out both; }
+            .chat-typing-dot:nth-child(1) { animation-delay: 0s; }
+            .chat-typing-dot:nth-child(2) { animation-delay: 0.2s; }
+            .chat-typing-dot:nth-child(3) { animation-delay: 0.4s; }
+            @keyframes chat-dot-bounce { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+            @media (prefers-reduced-motion: reduce) { .chat-typing-dot { animation: none; opacity: 0.5; } }
+            .chat-msg { animation: chat-msg-in 0.3s ease-out; }
+            @keyframes chat-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+          `}</style>
           <div style={{
             display: 'flex', flexDirection: 'column' as const,
-            height: '100%', paddingTop: '5%', paddingLeft: 24, paddingRight: 24,
+            height: '100%', paddingTop: '3%', paddingLeft: 16, paddingRight: 16,
           }}>
-            {/* Greeting stays visible */}
+            {/* Compact greeting */}
             <div style={{
-              fontFamily: FONTS.bold, fontSize: Math.max(24, 42 * vScale), fontWeight: 700,
+              fontFamily: FONTS.bold, fontSize: Math.max(20, 32 * vScale), fontWeight: 700,
               color: '#FFFFFF', userSelect: 'none' as const,
-              textAlign: 'center' as const,
+              textAlign: 'center' as const, marginBottom: 8,
             }}>
               {fullText.slice(0, whiteChars)}
               <span className={gradientClass}>{coloredText.slice(0, coloredChars)}</span>
               {showEmoji ? emoji : ''}
             </div>
 
-            {/* Chat cards */}
-            <div style={{
+            {/* Chat messages */}
+            <div ref={emailChatScrollRef} style={{
               display: 'flex', flexDirection: 'column' as const,
-              gap: 10, marginTop: 32, alignItems: 'center' as const,
-              width: '100%', maxWidth: 420, alignSelf: 'center' as const,
+              gap: 12, marginTop: 8,
+              width: '100%', maxWidth: 480, alignSelf: 'center' as const,
               flex: 1, overflowY: 'auto' as const,
+              paddingRight: 4, paddingBottom: 8,
+              scrollbarWidth: 'none' as const,
             }}>
-              {emailChatCards.map((card, i) => (
-                <div key={i} style={{
-                  width: '100%', padding: '12px 18px',
-                  background: 'rgba(255,255,255,0.10)',
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  borderRadius: 12, color: '#fff',
-                  fontFamily: FONTS.regular, fontSize: 15,
+              {emailChatMessages.map((msg, i) => (
+                <div key={i} className="chat-msg" style={{
+                  display: 'flex',
+                  flexDirection: 'row' as const,
+                  justifyContent: msg.from === 'user' ? 'flex-end' : 'flex-start',
+                  alignItems: 'flex-end' as const,
+                  gap: 8,
                 }}>
-                  <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontFamily: FONTS.bold, textTransform: 'uppercase' as const, letterSpacing: 1 }}>
-                    {emailSteps[i]}
-                  </span>
-                  <div style={{ marginTop: 2 }}>{card}</div>
+                  {msg.from === 'bot' && (
+                    <div style={{
+                      width: 28, height: 28, borderRadius: 14,
+                      background: 'linear-gradient(135deg, #388E3C, #2E7D32)',
+                      display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
+                      fontSize: 13, flexShrink: 0,
+                      boxShadow: '0 2px 8px rgba(56,142,60,0.3)',
+                    }}>⚡</div>
+                  )}
+                  <div style={{
+                    maxWidth: '80%',
+                    padding: '10px 16px',
+                    borderRadius: msg.from === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                    background: msg.from === 'user'
+                      ? 'linear-gradient(135deg, #388E3C, #2E7D32)'
+                      : 'rgba(255,255,255,0.08)',
+                    border: msg.from === 'user' ? 'none' : '1px solid rgba(255,255,255,0.12)',
+                    color: '#fff',
+                    fontFamily: FONTS.regular, fontSize: 15,
+                    lineHeight: '1.45',
+                    boxShadow: msg.from === 'user' ? '0 2px 12px rgba(56,142,60,0.25)' : 'none',
+                  }}>
+                    {msg.text}
+                  </div>
                 </div>
               ))}
+              {emailBotTyping && (
+                <div className="chat-msg" style={{ display: 'flex', flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 8 }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: 14,
+                    background: 'linear-gradient(135deg, #388E3C, #2E7D32)',
+                    display: 'flex', alignItems: 'center' as const, justifyContent: 'center' as const,
+                    fontSize: 13, flexShrink: 0,
+                    boxShadow: '0 2px 8px rgba(56,142,60,0.3)',
+                  }}>⚡</div>
+                  <div style={{
+                    padding: '12px 18px',
+                    borderRadius: '16px 16px 16px 4px',
+                    background: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.12)',
+                    display: 'flex', gap: 5,
+                  }}>
+                    <span className="chat-typing-dot" />
+                    <span className="chat-typing-dot" />
+                    <span className="chat-typing-dot" />
+                  </div>
+                </div>
+              )}
               {error ? (
                 <Text style={{ fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
               ) : null}
@@ -1753,7 +1870,7 @@ function SupportIntake({
             {/* Bottom input or Sign Up button */}
             <div style={{
               paddingBottom: 32, paddingTop: 12,
-              width: '100%', maxWidth: 420, alignSelf: 'center' as const,
+              width: '100%', maxWidth: 480, alignSelf: 'center' as const,
             }}>
               {emailChatStep < 4 ? (
                 <div style={{
@@ -1767,7 +1884,7 @@ function SupportIntake({
                   <input
                     ref={emailChatStep === 3 ? autocompleteInputRef : undefined}
                     type={emailChatStep === 2 ? 'email' : 'text'}
-                    placeholder={emailSteps[emailChatStep]}
+                    placeholder={emailChatStep === 0 ? 'Type your name...' : emailChatStep === 1 ? 'Type your last name...' : emailChatStep === 2 ? 'you@example.com' : 'Start typing your address...'}
                     aria-label={`Enter your ${emailSteps[emailChatStep]}`}
                     value={emailChatInput}
                     onChange={(e) => setEmailChatInput(e.target.value)}
@@ -1819,7 +1936,7 @@ function SupportIntake({
                   disabled={loading}
                   style={{ width: '100%', minWidth: 200, borderRadius: 999 }}
                 >
-                  {loading ? 'Signing up...' : 'Sign Up'}
+                  {loading ? 'Signing up...' : "Let's Go! 🚀"}
                 </button>
               )}
             </div>
