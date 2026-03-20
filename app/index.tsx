@@ -1824,12 +1824,22 @@ export default function HomeScreen() {
 
   // Location gate state for returning clients
   const [returningLocationPrompt, setReturningLocationPrompt] = useState(false);
+  const locationGateCompleteRef = useRef(false);
 
   // If user is logged in, show appropriate screen
   useEffect(() => {
-    if (auth.user && auth.userType === 'employee') {
+    if (!auth.user) {
+      // User logged out — reset gate so it runs on next login
+      locationGateCompleteRef.current = false;
+      return;
+    }
+
+    if (auth.userType === 'employee') {
       setCurrentScreen('dashboard');
-    } else if (auth.user && auth.userType === 'client') {
+    } else if (auth.userType === 'client') {
+      // Skip if dashboard is already showing (location gate already passed)
+      if (locationGateCompleteRef.current) return;
+
       // Returning client — skip hero/pitch, go to Screen 2
       translateY.setValue(-windowHeight);
       setCurrentScreen('intake');
@@ -1843,6 +1853,7 @@ export default function HomeScreen() {
         setMapTilt(45);
         setShowClientTabs(true);
         setMapBlurVisible(false);
+        locationGateCompleteRef.current = true;
       } else {
         // No saved location — request geolocation before showing dashboard
         setMapBlurVisible(true);
@@ -1858,6 +1869,7 @@ export default function HomeScreen() {
               setReturningLocationPrompt(false);
               setMapBlurVisible(false);
               setShowClientTabs(true);
+              locationGateCompleteRef.current = true;
             },
             async () => {
               // Denied — log out and go back to hero
@@ -1933,6 +1945,7 @@ export default function HomeScreen() {
         auth.updateUserLocation(location.lat, location.lng);
       }
       setShowClientTabs(true);
+      locationGateCompleteRef.current = true;
     });
   };
 

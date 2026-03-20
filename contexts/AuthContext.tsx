@@ -80,11 +80,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateUserLocation = useCallback(async (latitude: number, longitude: number) => {
-    try { await api.updateLocation(latitude, longitude); } catch {}
+    // Optimistic: update local state immediately so tabs see coordinates right away
     setState(prev => {
       if (!prev.user) return prev;
       return { ...prev, user: { ...prev.user, latitude, longitude } as any };
     });
+    // Persist to DB in background
+    try { await api.updateLocation(latitude, longitude); } catch {}
   }, []);
 
   return (
