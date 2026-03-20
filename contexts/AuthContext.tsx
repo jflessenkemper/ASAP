@@ -26,11 +26,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: null,
   });
 
-  // No auto-restore: always start on the hero screen.
-  // Sessions are still valid (cookie persists), but user must
-  // explicitly sign in each visit.
+  // Auto-login: check for existing valid session (cookie-based on web)
   useEffect(() => {
-    setState({ isLoading: false, userType: null, user: null, token: null });
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.getMe();
+        if (!cancelled) {
+          setState({
+            isLoading: false,
+            userType: res.userType,
+            user: res.user,
+            token: api.loadToken(),
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setState({ isLoading: false, userType: null, user: null, token: null });
+        }
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const socialLogin = useCallback(async (provider: 'apple' | 'google' | 'facebook', idToken: string, firstName?: string, lastName?: string, accessToken?: string) => {
