@@ -754,6 +754,7 @@ function SupportIntake({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [loggingInDots, setLoggingInDots] = useState('');
+  const [locationPrompt, setLocationPrompt] = useState(false);
 
   const loginInProgressRef = useRef(false);
 
@@ -1205,6 +1206,7 @@ function SupportIntake({
   // ── "Logging in" animation ──
   useEffect(() => {
     if (phase !== 'loggingIn') return;
+    let cancelled = false;
     let count = 0;
     const interval = setInterval(() => {
       count = (count + 1) % 4;
@@ -1212,9 +1214,46 @@ function SupportIntake({
     }, 500);
     const timeout = setTimeout(() => {
       clearInterval(interval);
-      onComplete(preciseLocationRef.current);
+      if (cancelled) return;
+      if (preciseLocationRef.current) {
+        onComplete(preciseLocationRef.current);
+      } else {
+        // No location yet — prompt for it on the loading screen
+        setLocationPrompt(true);
+        if (typeof navigator !== 'undefined' && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              if (cancelled) return;
+              const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              preciseLocationRef.current = loc;
+              setPreciseLocation(loc);
+              onLocationUpdate?.(loc);
+              setLocationPrompt(false);
+              onComplete(loc);
+            },
+            async () => {
+              if (cancelled) return;
+              // Rejected — log out and go back to hero
+              setLocationPrompt(false);
+              setPhase('pitch');
+              loggingInFade.setValue(0);
+              pitchFade.setValue(1);
+              loginInProgressRef.current = false;
+              await auth.logout();
+              resetPitch();
+            },
+            { enableHighAccuracy: true, timeout: 15000 }
+          );
+        } else {
+          // No geolocation API — log out
+          setLocationPrompt(false);
+          loginInProgressRef.current = false;
+          auth.logout();
+          resetPitch();
+        }
+      }
     }, 2500);
-    return () => { clearInterval(interval); clearTimeout(timeout); };
+    return () => { cancelled = true; clearInterval(interval); clearTimeout(timeout); };
   }, [phase]);
 
   if (!visible) return null;
@@ -1558,7 +1597,7 @@ function SupportIntake({
       <Animated.View
         accessibilityRole="status"
         aria-live="polite"
-        accessibilityLabel="Logging in, please wait"
+        accessibilityLabel={locationPrompt ? 'Location access required' : 'Logging in, please wait'}
         style={{
           position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
           opacity: loggingInFade,
@@ -1566,17 +1605,29 @@ function SupportIntake({
           pointerEvents: phase === 'loggingIn' ? 'auto' : 'none',
         } as any}
       >
-        <View style={{ width: 48, height: 48 }}>
-          <div style={{
-            width: 48, height: 48,
-            border: '3px solid rgba(255,255,255,0.15)',
-            borderTopColor: '#388E3C',
-            borderRadius: '50%',
-            animation: 'login-spin 0.8s linear infinite',
-          } as any} />
-          <style>{`@keyframes login-spin { to { transform: rotate(360deg); } }
-            @media (prefers-reduced-motion: reduce) { [style*="login-spin"] { animation: none !important; } }`}</style>
-        </View>
+        {locationPrompt ? (
+          <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
+            <Text style={{ fontSize: 48, marginBottom: 16 }}>📍</Text>
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 20, color: '#fff', textAlign: 'center', marginBottom: 8 }}>
+              Location Access Required
+            </Text>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.7)', textAlign: 'center', lineHeight: 22 }}>
+              Please allow location access so we can show you the best prices and services in your area.
+            </Text>
+          </View>
+        ) : (
+          <View style={{ width: 48, height: 48 }}>
+            <div style={{
+              width: 48, height: 48,
+              border: '3px solid rgba(255,255,255,0.15)',
+              borderTopColor: '#388E3C',
+              borderRadius: '50%',
+              animation: 'login-spin 0.8s linear infinite',
+            } as any} />
+            <style>{`@keyframes login-spin { to { transform: rotate(360deg); } }
+              @media (prefers-reduced-motion: reduce) { [style*="login-spin"] { animation: none !important; } }`}</style>
+          </View>
+        )}
       </Animated.View>
     </>
   );
@@ -1770,23 +1821,58 @@ export default function HomeScreen() {
   const quadrantProgressRef = useRef(0);
   const topPanelProgressRef = useRef(0);
 
+  // Location gate state for returning clients
+  const [returningLocationPrompt, setReturningLocationPrompt] = useState(false);
+
   // If user is logged in, show appropriate screen
   useEffect(() => {
     if (auth.user && auth.userType === 'employee') {
       setCurrentScreen('dashboard');
     } else if (auth.user && auth.userType === 'client') {
-      // Returning client — skip hero/pitch, go straight to client dashboard
+      // Returning client — skip hero/pitch, go to Screen 2
       translateY.setValue(-windowHeight);
       setCurrentScreen('intake');
-      setShowClientTabs(true);
-      setMapBlurVisible(false);
       intakeFade.setValue(0);
-      // Zoom & tilt the map if we have the user's location
+
       if (auth.user.latitude && auth.user.longitude) {
+        // Has saved location — show dashboard directly
         const loc = { lat: Number(auth.user.latitude), lng: Number(auth.user.longitude) };
         setMapLocation(loc);
         setMapZoom(15);
         setMapTilt(45);
+        setShowClientTabs(true);
+        setMapBlurVisible(false);
+      } else {
+        // No saved location — request geolocation before showing dashboard
+        setMapBlurVisible(true);
+        setReturningLocationPrompt(true);
+        if (typeof navigator !== 'undefined' && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              setMapLocation(loc);
+              setMapZoom(15);
+              setMapTilt(45);
+              setReturningLocationPrompt(false);
+              setMapBlurVisible(false);
+              setShowClientTabs(true);
+            },
+            async () => {
+              // Denied — log out and go back to hero
+              setReturningLocationPrompt(false);
+              await auth.logout();
+              translateY.setValue(0);
+              setCurrentScreen('hero');
+            },
+            { enableHighAccuracy: true, timeout: 15000 }
+          );
+        } else {
+          // No geolocation API — log out
+          setReturningLocationPrompt(false);
+          auth.logout();
+          translateY.setValue(0);
+          setCurrentScreen('hero');
+        }
       }
     }
   }, [auth.user, auth.userType]);
@@ -2050,6 +2136,17 @@ export default function HomeScreen() {
               {showClientTabs && (
                 <View style={{ position: 'absolute' as any, inset: 0, zIndex: 2 }}>
                   <ClientDashboard />
+                </View>
+              )}
+              {returningLocationPrompt && (
+                <View style={{ position: 'absolute' as any, inset: 0, zIndex: 3, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(33, 33, 33, 0.92)' }}>
+                  <Text style={{ fontSize: 48, marginBottom: 16 }}>📍</Text>
+                  <Text style={{ fontFamily: FONTS.bold, fontSize: 20, color: '#fff', textAlign: 'center', marginBottom: 8 }}>
+                    Location Access Required
+                  </Text>
+                  <Text style={{ fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.7)', textAlign: 'center', lineHeight: 22, paddingHorizontal: 32 }}>
+                    Please allow location access so we can show you the best prices and services in your area.
+                  </Text>
                 </View>
               )}
             </View>

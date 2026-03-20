@@ -51,12 +51,45 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
 }
 
 type TabName = 'Jobs' | 'Fuel' | 'Shop' | 'Track';
-const TAB_ICONS: Record<TabName, string> = {
-  Jobs: '🔧',
-  Fuel: '⛽',
-  Shop: '🛒',
-  Track: '📊',
-};
+
+function TabIcon({ name, active }: { name: TabName; active: boolean }) {
+  const color = active ? '#fff' : 'rgba(255,255,255,0.5)';
+  const glow = active ? 'drop-shadow(0 0 6px rgba(56,142,60,0.6))' : 'none';
+  const svgStyle = { width: 22, height: 22, filter: glow } as any;
+  switch (name) {
+    case 'Jobs':
+      return (
+        <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        </svg>
+      );
+    case 'Fuel':
+      return (
+        <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17" />
+          <path d="M15 11h2a2 2 0 0 1 2 2v4a1 1 0 0 0 2 0V9l-3-3" />
+          <path d="M3 22h12" />
+          <rect x="6" y="9" width="6" height="4" rx="1" />
+        </svg>
+      );
+    case 'Shop':
+      return (
+        <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="21" r="1" />
+          <circle cx="20" cy="21" r="1" />
+          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+        </svg>
+      );
+    case 'Track':
+      return (
+        <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 20V10" />
+          <path d="M12 20V4" />
+          <path d="M6 20v-6" />
+        </svg>
+      );
+  }
+}
 
 // ── Jobs Tab — Voice → Transcribe → Business Cards ──
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
@@ -316,7 +349,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
 function PlaceholderTab({ name }: { name: string }) {
   return (
     <View style={styles.placeholderContainer}>
-      <Text style={styles.placeholderEmoji} aria-hidden accessibilityElementsHidden>{TAB_ICONS[name as TabName] || '📋'}</Text>
+      <View style={{ marginBottom: 16 }}><TabIcon name={name as TabName} active={false} /></View>
       <Text style={styles.placeholderTitle}>{name}</Text>
       <Text style={styles.placeholderText}>Coming soon</Text>
     </View>
@@ -551,7 +584,7 @@ export default function ClientDashboard() {
                 accessibilityLabel={`${tab} tab`}
                 accessibilityState={{ selected: isActive }}
               >
-                <Text style={styles.tabIcon} aria-hidden>{TAB_ICONS[tab]}</Text>
+                <View style={{ marginBottom: 3 }}><TabIcon name={tab} active={isActive} /></View>
                 <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
                   {tab}
                 </Text>
@@ -649,9 +682,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
-  tabIcon: { fontSize: 24, marginBottom: 3 },
   tabLabel: {
-    fontFamily: FONTS.regular,
+    fontFamily: 'Arial',
+    fontWeight: '700' as const,
     fontSize: 13,
     color: 'rgba(255,255,255,0.7)',
     letterSpacing: 0.5,
