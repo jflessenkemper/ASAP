@@ -3,6 +3,12 @@ name: Build & Deploy Test Apps
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_native:
+        description: 'Run native iOS & Android builds'
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,9 +39,10 @@ jobs:
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
 
-  # ── Full native builds (iOS + Android) for internal testing ──
+  # ── Full native builds (iOS + Android) — only on manual dispatch ──
   build:
     name: EAS Build (${{ matrix.platform }})
+    if: github.event_name == 'workflow_dispatch' && inputs.build_native
     runs-on: ubuntu-latest
     strategy:
       matrix:

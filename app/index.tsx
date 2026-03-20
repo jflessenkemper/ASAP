@@ -689,11 +689,13 @@ function SupportIntake({
   onComplete,
   onBack,
   onLocationUpdate,
+  skipToSignIn,
 }: {
   visible: boolean;
   onComplete: (location?: { lat: number; lng: number } | null) => void;
   onBack: () => void;
   onLocationUpdate?: (loc: { lat: number; lng: number }) => void;
+  skipToSignIn?: boolean;
 }) {
   const auth = useAuth();
   const { height: vh, width: vw } = useWindowDimensions();
@@ -720,7 +722,7 @@ function SupportIntake({
   const pitchText = 'Would you like to know the Best Prices on Fuel ⛽, Food 🍔, Goods 📦, and Services 🔧 in your local area?';
 
   // ── Multi-question pitch flow ──
-  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'q3' | 'q3yes' | 'signin'>('q1');
+  const [pitchStep, setPitchStep] = useState<'q1' | 'q1yes' | 'q2' | 'q2yes' | 'q3' | 'q3yes' | 'signin'>(skipToSignIn ? 'signin' : 'q1');
   const q2Text = 'Do you need Help now or in the future with the following...';
   const q3Text = 'Sign up to get Access to...';
   const q3Points = [
@@ -942,6 +944,31 @@ function SupportIntake({
     return () => { cancelled = true; };
   }, [q3Done]);
 
+  // ── Skip typewriter handlers ──
+  const skipQ1Typewriter = useCallback(() => {
+    if (pitchDone) return;
+    if (pitchDelayRef.current) clearTimeout(pitchDelayRef.current);
+    if (pitchIntervalRef.current) clearInterval(pitchIntervalRef.current);
+    setPitchCharIndex(pitchText.length);
+    setPitchDone(true);
+  }, [pitchDone]);
+
+  const skipQ2Typewriter = useCallback(() => {
+    if (q2Done) return;
+    if (q2DelayRef.current) clearTimeout(q2DelayRef.current);
+    if (q2IntervalRef.current) clearInterval(q2IntervalRef.current);
+    setQ2CharIndex(q2Text.length);
+    setQ2Done(true);
+  }, [q2Done]);
+
+  const skipQ3Typewriter = useCallback(() => {
+    if (q3Done) return;
+    if (q3DelayRef.current) clearTimeout(q3DelayRef.current);
+    if (q3IntervalRef.current) clearInterval(q3IntervalRef.current);
+    setQ3CharIndex(q3Text.length);
+    setQ3Done(true);
+  }, [q3Done]);
+
   // ── Handle Q1 Yes → request location, wait for prompt, fade out Q1, then Q2 ──
   const handleYes = () => {
     setPitchStep('q1yes');
@@ -980,7 +1007,15 @@ function SupportIntake({
 
   // ── Handle Q1 No → reset and go back ──
   const handleNo = () => {
-    resetPitch();
+    // Skip Q1 → go directly to Q2
+    Animated.timing(buttonsFade, { toValue: 0, duration: 300, useNativeDriver: true }).start(() => {
+      Animated.parallel([
+        Animated.timing(q1Fade, { toValue: 0, duration: 400, useNativeDriver: true }),
+        Animated.timing(mapFade, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ]).start(() => {
+        setPitchStep('q2');
+      });
+    });
   };
 
   // ── Handle Q2 Yes → show "Yes", fade out Q2 + cloud, then Q3 ──
@@ -1403,10 +1438,12 @@ function SupportIntake({
                 role="status"
                 aria-live="polite"
                 aria-label={pitchText}
+                onClick={skipQ1Typewriter}
                 style={{
                   paddingLeft: '5%', paddingRight: '5%',
                   fontFamily: FONTS.regular, fontSize: Math.max(20, 36 * hScale), color: 'rgba(255,255,255,0.7)',
                   userSelect: 'none' as const, lineHeight: '1.4', textAlign: 'center' as const,
+                  cursor: pitchDone ? 'default' : 'pointer',
                 }}
               >
                 {(() => {
@@ -1425,7 +1462,9 @@ function SupportIntake({
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
                 )}
               </div>
-
+              {!pitchDone && (
+                <div style={{ textAlign: 'center' as const, marginTop: 8, fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>tap to skip</div>
+              )}
             </Animated.View>
           )}
 
@@ -1435,10 +1474,12 @@ function SupportIntake({
               <div
                 role="status"
                 aria-live="polite"
+                onClick={skipQ2Typewriter}
                 style={{
                   paddingLeft: '5%', paddingRight: '5%',
                   fontFamily: FONTS.regular, fontSize: Math.max(20, 36 * hScale), color: 'rgba(255,255,255,0.7)',
                   userSelect: 'none' as const, lineHeight: '1.4', textAlign: 'center' as const,
+                  cursor: q2Done ? 'default' : 'pointer',
                 }}
               >
                 {(() => {
@@ -1457,6 +1498,9 @@ function SupportIntake({
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> Yes</span>
                 )}
               </div>
+              {!q2Done && (
+                <div style={{ textAlign: 'center' as const, marginTop: 8, fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>tap to skip</div>
+              )}
             </Animated.View>
           )}
 
@@ -1466,10 +1510,12 @@ function SupportIntake({
               <div
                 role="status"
                 aria-live="polite"
+                onClick={skipQ3Typewriter}
                 style={{
                   paddingLeft: '5%', paddingRight: '5%',
                   fontFamily: FONTS.regular, fontSize: Math.max(20, 36 * hScale), color: 'rgba(255,255,255,0.7)',
                   userSelect: 'none' as const, lineHeight: '1.4', textAlign: 'center' as const,
+                  cursor: q3Done ? 'default' : 'pointer',
                 }}
               >
                 {(() => {
@@ -1488,6 +1534,9 @@ function SupportIntake({
                   <span style={{ color: '#4CAF50', fontFamily: FONTS.bold }}> ✓</span>
                 )}
               </div>
+              {!q3Done && (
+                <div style={{ textAlign: 'center' as const, marginTop: 8, fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>tap to skip</div>
+              )}
               {/* Bullet points */}
               {q3Done && (
                 <div style={{ marginTop: vw < 600 ? 12 : vw < 768 ? 16 : 24, display: 'flex', flexDirection: 'column' as const, gap: vw < 600 ? 6 : vw < 768 ? 8 : 12, alignItems: 'center' }}>
@@ -1613,6 +1662,62 @@ function SupportIntake({
               </Animated.View>
             )}
           </>
+        )}
+
+        {/* ════ SIGN-IN BUTTONS (skip-to-signin / returning user) ════ */}
+        {pitchStep === 'signin' && (
+          <Animated.View style={{
+            position: 'absolute', bottom: 80, left: 24, right: 24,
+            opacity: signInFade,
+            alignItems: 'center',
+          }}>
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 20, color: '#fff', textAlign: 'center', marginBottom: 24 }}>
+              Sign in to get started
+            </Text>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' as const }}>
+              <button
+                className="social-signin-btn google-btn"
+                onClick={handleGoogleSignIn}
+                disabled={loading}
+                aria-label="Sign in with Google"
+              >
+                <svg width="20" height="20" viewBox="0 0 48 48">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+                {loading ? 'Signing in...' : 'Sign in with Google'}
+              </button>
+              {Platform.OS === 'ios' ? (
+                <button
+                  className="social-signin-btn apple-btn"
+                  onClick={handleAppleSignIn}
+                  disabled={loading}
+                  aria-label="Sign in with Apple"
+                >
+                  <svg width="20" height="24" viewBox="0 0 384 512" fill="#FFFFFF">
+                    <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+                  </svg>
+                  {loading ? 'Signing in...' : 'Sign in with Apple'}
+                </button>
+              ) : null}
+              <button
+                className="social-signin-btn facebook-btn"
+                onClick={handleFacebookSignIn}
+                disabled={loading}
+                aria-label="Sign in with Facebook"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="#FFFFFF">
+                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                </svg>
+                {loading ? 'Signing in...' : 'Sign in with Facebook'}
+              </button>
+            </div>
+            {error ? (
+              <Text style={{ marginTop: 12, fontFamily: FONTS.regular, color: '#EF5350', fontSize: 13, textAlign: 'center' }} accessibilityRole="alert">{error}</Text>
+            ) : null}
+          </Animated.View>
         )}
       </Animated.View>
 
@@ -1801,8 +1906,11 @@ function BouncingArrow() {
 // ─── Main HomeScreen ───
 export default function HomeScreen() {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-  const isDesktop = Platform.OS === 'web' && windowWidth > 1024;
-  const uiScale = Math.min(windowWidth / 1024, 1.1);
+  const [webViewport, setWebViewport] = useState({ height: windowHeight, width: windowWidth });
+  const viewportHeight = Platform.OS === 'web' ? webViewport.height : windowHeight;
+  const viewportWidth = Platform.OS === 'web' ? webViewport.width : windowWidth;
+  const isDesktop = Platform.OS === 'web' && viewportWidth > 1024;
+  const uiScale = Math.min(viewportWidth / 1024, 1.1);
   const auth = useAuth();
 
   // Three.js ready gate
@@ -1849,6 +1957,37 @@ export default function HomeScreen() {
   const locationGateCompleteRef = useRef(false);
   const splashLiftedRef = useRef(false);
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const updateViewport = () => {
+      const viewport = window.visualViewport;
+      setWebViewport({
+        height: viewport ? viewport.height : window.innerHeight,
+        width: viewport ? viewport.width : window.innerWidth,
+      });
+    };
+
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('scroll', updateViewport);
+
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('scroll', updateViewport);
+    };
+  }, [windowHeight, windowWidth]);
+
+  useEffect(() => {
+    if (!topPanelVisible) {
+      topPanelTranslateY.setValue(-viewportHeight);
+    }
+  }, [topPanelTranslateY, topPanelVisible, viewportHeight]);
+
   // Helper: lift splash screen immediately (without waiting for Three.js)
   const liftSplash = useCallback(() => {
     if (splashLiftedRef.current) return;
@@ -1871,8 +2010,13 @@ export default function HomeScreen() {
   useEffect(() => {
     if (auth.isLoading) return;
     if (!auth.user) {
-      // User logged out — reset gate so it runs on next login
+      // User logged out — reset everything and go back to hero
       locationGateCompleteRef.current = false;
+      setShowClientTabs(false);
+      setMapBlurVisible(true);
+      intakeFade.setValue(1);
+      translateY.setValue(0);
+      setCurrentScreen('hero');
       return;
     }
 
@@ -1884,7 +2028,7 @@ export default function HomeScreen() {
       if (locationGateCompleteRef.current) return;
 
       // Returning client — skip hero/pitch, go to Screen 2
-      translateY.setValue(-windowHeight);
+      translateY.setValue(-viewportHeight);
       setCurrentScreen('intake');
       intakeFade.setValue(0);
 
@@ -1901,9 +2045,16 @@ export default function HomeScreen() {
         locationGateCompleteRef.current = true;
         liftSplash();
       } else {
-        // No saved location — request geolocation before showing dashboard
+        // No saved location — request geolocation, but proceed regardless
         setMapBlurVisible(true);
         setReturningLocationPrompt(true);
+        const proceedWithoutLocation = () => {
+          setReturningLocationPrompt(false);
+          setMapBlurVisible(false);
+          setShowClientTabs(true);
+          locationGateCompleteRef.current = true;
+          liftSplash();
+        };
         if (typeof navigator !== 'undefined' && navigator.geolocation) {
           navigator.geolocation.getCurrentPosition(
             (pos) => {
@@ -1918,25 +2069,19 @@ export default function HomeScreen() {
               locationGateCompleteRef.current = true;
               liftSplash();
             },
-            async () => {
-              // Denied — log out and go back to hero
-              setReturningLocationPrompt(false);
-              await auth.logout();
-              translateY.setValue(0);
-              setCurrentScreen('hero');
+            () => {
+              // Denied — proceed to dashboard without location (degraded mode)
+              proceedWithoutLocation();
             },
             { enableHighAccuracy: true, timeout: 15000 }
           );
         } else {
-          // No geolocation API — log out
-          setReturningLocationPrompt(false);
-          auth.logout();
-          translateY.setValue(0);
-          setCurrentScreen('hero');
+          // No geolocation API — proceed without location
+          proceedWithoutLocation();
         }
       }
     }
-  }, [auth.user, auth.userType, auth.isLoading]);
+  }, [auth.user, auth.userType, auth.isLoading, intakeFade, liftSplash, translateY, viewportHeight]);
 
   // Fade in app once Three.js is ready — lift splash, then start animations
   useEffect(() => {
@@ -1962,7 +2107,7 @@ export default function HomeScreen() {
   }, [translateY]);
 
   const handleHelpPress = () => {
-    animateToScreen('intake', -windowHeight);
+    animateToScreen('intake', -viewportHeight);
   };
 
   const handleIntakeComplete = (location?: { lat: number; lng: number } | null) => {
@@ -1996,7 +2141,7 @@ export default function HomeScreen() {
 
   const handleCloseTopPanel = () => {
     Animated.timing(topPanelTranslateY, {
-      toValue: -windowHeight,
+      toValue: -viewportHeight,
       duration: 600,
       useNativeDriver: true,
     }).start(() => setTopPanelVisible(false));
@@ -2006,7 +2151,7 @@ export default function HomeScreen() {
   const handleOpenEmpPanel = () => {
     setEmpPanelVisible(true);
     Animated.timing(translateX, {
-      toValue: -windowWidth,
+      toValue: -viewportWidth,
       duration: 700,
       useNativeDriver: true,
     }).start();
@@ -2034,8 +2179,8 @@ export default function HomeScreen() {
 
   const handleScreen1Press = (e: any) => {
     const { pageX, pageY } = e.nativeEvent;
-    const isLeft = pageX < windowWidth / 2;
-    const isTop = pageY < windowHeight / 2;
+    const isLeft = pageX < viewportWidth / 2;
+    const isTop = pageY < viewportHeight / 2;
 
     let quadrant: string;
     if (isTop && isLeft) quadrant = 'TL';
@@ -2078,7 +2223,7 @@ export default function HomeScreen() {
       {/* Top Panel overlay */}
       <Animated.View style={[
         styles.topPanelOverlay,
-        { width: windowWidth, height: windowHeight, transform: [{ translateY: topPanelTranslateY }] },
+        { width: viewportWidth, height: viewportHeight, transform: [{ translateY: topPanelTranslateY }] },
       ]}>
         {topPanelVisible && <DarkmorphismShowcase onBackDown={handleCloseTopPanel} />}
       </Animated.View>
@@ -2086,23 +2231,23 @@ export default function HomeScreen() {
       {/* Main horizontal container (screens + employee panel) */}
       <Animated.View style={[
         styles.outerContainer,
-        { width: windowWidth * 2, height: windowHeight, transform: [{ translateX }] },
+        { width: viewportWidth * 2, height: viewportHeight, transform: [{ translateX }] },
       ]}>
         {/* Left column: vertical screen stack */}
-        <View style={{ width: windowWidth, height: windowHeight, overflow: 'hidden' as const }}>
+        <View style={{ width: viewportWidth, height: viewportHeight, overflow: 'hidden' as const }}>
           <Animated.View style={{
-            width: windowWidth,
-            height: windowHeight * 3,
+            width: viewportWidth,
+            height: viewportHeight * 3,
             transform: [{ translateY }],
           }}>
             {/* ====== SCREEN 1 — Hero/Splash ====== */}
             <Pressable
-              style={[styles.screen1, { width: windowWidth, height: windowHeight }]}
+              style={[styles.screen1, { width: viewportWidth, height: viewportHeight }]}
               onPress={handleScreen1Press}
               accessible={false}
             >
               <ThreeBackground onReady={() => setThreeReady(true)} paused={currentScreen !== 'hero'} />
-              <Animated.View style={[styles.screen1Content, { opacity: appFade, paddingBottom: windowWidth < 600 ? '5%' : windowWidth > 1024 ? '5%' : '13.5%' }]}>
+              <Animated.View style={[styles.screen1Content, { opacity: appFade, paddingBottom: viewportWidth < 600 ? '5%' : viewportWidth > 1024 ? '5%' : '13.5%' }]}>
                 <FlagHeading onFadeComplete={() => setHeadingDone(true)} scale={uiScale} />
                 <View style={styles.subtitleContainer}>
                   <TypewriterText
@@ -2113,7 +2258,7 @@ export default function HomeScreen() {
                     started={splashGone && headingDone}
                     onComplete={() => setTypingDone(true)}
                   />
-                  <View style={{ alignItems: 'center', marginTop: windowWidth < 600 ? 4 : 6, opacity: typingDone ? 1 : 0 }}>
+                  <View style={{ alignItems: 'center', marginTop: viewportWidth < 600 ? 4 : 6, opacity: typingDone ? 1 : 0 }}>
                     <Text style={{ fontFamily: FONTS.regular, fontSize: Math.max(14, 22 * uiScale), color: 'rgba(255,255,255,0.95)', letterSpacing: 1 }}>
                       At the{' '}
                       <Text style={{ fontFamily: FONTS.bold, color: 'rgba(255,255,255,0.95)', textDecorationLine: 'underline', textDecorationColor: '#0052B4', textDecorationStyle: 'solid', textUnderlineOffset: 4, textDecorationThickness: 3 } as any}>
@@ -2170,7 +2315,7 @@ export default function HomeScreen() {
             </Pressable>
 
             {/* ====== SCREEN 2 — Support Intake + Account Creation ====== */}
-            <View style={[styles.screen2, { width: windowWidth, height: windowHeight }]}>
+            <View style={[styles.screen2, { width: viewportWidth, height: viewportHeight }]}>
               {/* Dark map background */}
               {Platform.OS === 'web' && (
                 <div style={{
@@ -2194,6 +2339,7 @@ export default function HomeScreen() {
                   onComplete={handleIntakeComplete}
                   onBack={handleBackToHero}
                   onLocationUpdate={setMapLocation}
+                  skipToSignIn={!!(typeof localStorage !== 'undefined' && localStorage.getItem('asap_visited'))}
                 />
               </Animated.View>
               {showClientTabs && (
@@ -2215,12 +2361,12 @@ export default function HomeScreen() {
             </View>
 
             {/* ====== SCREEN 3 — (reserved) ====== */}
-            <View style={[styles.screen2, { width: windowWidth, height: windowHeight }]} />
+            <View style={[styles.screen2, { width: viewportWidth, height: viewportHeight }]} />
           </Animated.View>
         </View>
 
         {/* ====== PANEL 1 — Employee Login ====== */}
-        <View style={[styles.empPanel, { width: windowWidth, height: windowHeight }]}>
+        <View style={[styles.empPanel, { width: viewportWidth, height: viewportHeight }]}>
           <EmployeeLogin visible={empPanelVisible} onBack={handleCloseEmpPanel} />
         </View>
       </Animated.View>

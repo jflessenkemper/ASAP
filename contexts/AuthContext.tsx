@@ -54,12 +54,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const socialLogin = useCallback(async (provider: 'apple' | 'google' | 'facebook', idToken: string, firstName?: string, lastName?: string, accessToken?: string) => {
     const res = await api.socialLogin(provider, idToken, firstName, lastName, accessToken);
     api.setToken(res.token);
+    try { localStorage.setItem('asap_visited', '1'); } catch {}
     setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
   }, []);
 
   const emailSignup = useCallback(async (firstName: string, lastName: string, email: string, address?: string, latitude?: number, longitude?: number) => {
     const res = await api.emailSignup(firstName, lastName, email, address, latitude, longitude);
     api.setToken(res.token);
+    try { localStorage.setItem('asap_visited', '1'); } catch {}
     setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
   }, []);
 
@@ -77,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const testLogin = useCallback(async (username: string, password: string) => {
     const res = await api.testLogin(username, password);
     api.setToken(res.token);
+    try { localStorage.setItem('asap_visited', '1'); } catch {}
     setState({ isLoading: false, userType: 'client', user: res.user, token: res.token });
   }, []);
 

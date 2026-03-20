@@ -150,6 +150,16 @@ export function updateLocation(latitude: number, longitude: number) {
   });
 }
 
+export interface GeocodeResult {
+  formatted_address: string;
+  latitude: number;
+  longitude: number;
+}
+
+export function geocodeLocation(query: string) {
+  return request<{ results: GeocodeResult[] }>(`/api/location/geocode?q=${encodeURIComponent(query)}`);
+}
+
 // ─── Fuel ───
 export interface FuelPriceCard {
   fuelType: string;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Text, StyleSheet, View, Pressable } from 'react-native';
+import { Text, StyleSheet, View, Pressable, Animated } from 'react-native';
 import { COLORS, FONTS } from '../constants/theme';
 
 interface TypewriterTextProps {
@@ -24,12 +24,16 @@ export default function TypewriterText({
   const completedRef = useRef(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintFade = useRef(new Animated.Value(0)).current;
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const skipToEnd = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
     if (delayRef.current) clearTimeout(delayRef.current);
     if (intervalRef.current) clearInterval(intervalRef.current);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    Animated.timing(hintFade, { toValue: 0, duration: 200, useNativeDriver: true }).start();
     setDisplayed(text);
     onComplete?.();
   }, [text, onComplete]);
@@ -45,6 +49,13 @@ export default function TypewriterText({
       return;
     }
 
+    // Show "tap to skip" hint after 1.5s
+    hintTimerRef.current = setTimeout(() => {
+      if (!completedRef.current) {
+        Animated.timing(hintFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      }
+    }, 1500);
+
     delayRef.current = setTimeout(() => {
       intervalRef.current = setInterval(() => {
         indexRef.current += 1;
@@ -53,6 +64,8 @@ export default function TypewriterText({
         } else {
           if (intervalRef.current) clearInterval(intervalRef.current);
           completedRef.current = true;
+          if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+          Animated.timing(hintFade, { toValue: 0, duration: 200, useNativeDriver: true }).start();
           onComplete?.();
         }
       }, speed);
@@ -61,6 +74,7 @@ export default function TypewriterText({
     return () => {
       if (delayRef.current) clearTimeout(delayRef.current);
       if (intervalRef.current) clearInterval(intervalRef.current);
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     };
   }, [text, delay, speed, started]);
 
@@ -81,6 +95,7 @@ export default function TypewriterText({
           {started ? displayed : ''}
         </Text>
       </View>
+      <Animated.Text style={[styles.skipHint, { opacity: hintFade }]}>tap to skip</Animated.Text>
     </Pressable>
   );
 }
@@ -95,5 +110,12 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     textAlign: 'center',
     letterSpacing: 2,
+  },
+  skipHint: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.35)',
+    textAlign: 'center',
+    marginTop: 8,
   },
 });

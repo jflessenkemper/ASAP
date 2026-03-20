@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions, Linking } from 'react-native';
+import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions, Linking, Platform } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
@@ -100,28 +100,44 @@ function TabIcon({ name, active }: { name: TabName; active: boolean }) {
 function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' | 'business'; itemData: any }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  const handleSave = async () => {
-    if (saving || saved) return;
+  const handleToggle = async () => {
+    if (saving) return;
     setSaving(true);
+    setError('');
     try {
-      await api.saveFavorite(itemType, itemData);
-      setSaved(true);
-    } catch {}
+      if (saved && savedId) {
+        await api.removeFavorite(savedId);
+        setSaved(false);
+        setSavedId(null);
+      } else {
+        const result = await api.saveFavorite(itemType, itemData);
+        setSaved(true);
+        setSavedId(result.id);
+      }
+    } catch (e: any) {
+      setError(saved ? 'Failed to unsave' : 'Failed to save');
+      setTimeout(() => setError(''), 2000);
+    }
     setSaving(false);
   };
 
   return (
-    <Pressable
-      onPress={handleSave}
-      style={{ padding: 8, opacity: saving ? 0.5 : 1 }}
-      accessibilityRole="button"
-      accessibilityLabel={saved ? 'Saved' : 'Save to favorites'}
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill={saved ? '#66BB6A' : 'none'} stroke={saved ? '#66BB6A' : 'rgba(255,255,255,0.5)'} strokeWidth="2">
-        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-      </svg>
-    </Pressable>
+    <View style={{ alignItems: 'center' }}>
+      <Pressable
+        onPress={handleToggle}
+        style={{ padding: 8, opacity: saving ? 0.5 : 1 }}
+        accessibilityRole="button"
+        accessibilityLabel={saved ? 'Remove from favorites' : 'Save to favorites'}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill={saved ? '#66BB6A' : 'none'} stroke={saved ? '#66BB6A' : 'rgba(255,255,255,0.5)'} strokeWidth="2">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+        </svg>
+      </Pressable>
+      {error ? <Text style={{ fontSize: 12, color: '#EF5350', fontFamily: FONTS.regular }}>{error}</Text> : null}
+    </View>
   );
 }
 
@@ -129,7 +145,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
 
 function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) => void }) {
-  const { user } = useAuth();
+  const { user, updateUserLocation } = useAuth();
   const clientUser = user as api.ClientUser | null;
   const [step, setStep] = useState<JobStep>('idle');
   const [transcript, setTranscript] = useState('');
@@ -138,6 +154,9 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const [error, setError] = useState('');
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeError, setGeocodeError] = useState('');
 
   // Also keep existing jobs view
   const [jobs, setJobs] = useState<api.Job[]>([]);
@@ -209,15 +228,16 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
     mediaRecorder.current = null;
   }, []);
 
-  const findBusinesses = useCallback(async () => {
-    if (!transcript.trim()) return;
+  const findBusinesses = useCallback(async (query?: string) => {
+    const q = (query ?? transcript).trim();
+    if (!q) return;
     const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
     const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
     if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) { setError('Location not available'); return; }
     setStep('searching');
     setError('');
     try {
-      const result = await api.findBusinesses(transcript.trim(), lat, lng);
+      const result = await api.findBusinesses(q, lat, lng);
       setBusinesses(result.businesses);
       setSearchQuery(result.query);
       setStep('results');
@@ -235,6 +255,29 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
     setError('');
   }, []);
 
+  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
+  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+  const hasLocation = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
+
+  const handleGeocode = async () => {
+    if (!locationQuery.trim() || geocoding) return;
+    setGeocoding(true);
+    setGeocodeError('');
+    try {
+      const data = await api.geocodeLocation(locationQuery.trim());
+      if (data.results.length === 0) {
+        setGeocodeError('No locations found. Try a suburb name or postcode.');
+        setGeocoding(false);
+        return;
+      }
+      const { latitude, longitude } = data.results[0];
+      await updateUserLocation(latitude, longitude);
+    } catch (e: any) {
+      setGeocodeError(e.message || 'Location search failed');
+    }
+    setGeocoding(false);
+  };
+
   const activeJobs = jobs.filter(j => !['completed', 'cancelled'].includes(j.status));
   const pastJobs = jobs.filter(j => ['completed', 'cancelled'].includes(j.status));
 
@@ -244,7 +287,55 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
       {step === 'idle' && (
         <View style={styles.voiceSection}>
           <Text style={styles.voiceTitle}>What do you need done?</Text>
-          <Text style={styles.voiceHint}>Tap the mic and describe your job</Text>
+          {!hasLocation && (
+            <>
+              <Text style={[styles.voiceHint, { marginBottom: 8 }]}>Set your location first, then search</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%', paddingHorizontal: 8, marginBottom: 16 }}>
+                <TextInput
+                  style={[styles.transcriptInput, { flex: 1, minHeight: 44, paddingVertical: 10 }]}
+                  placeholder="📍 Suburb or postcode"
+                  placeholderTextColor="rgba(255,255,255,0.4)"
+                  value={locationQuery}
+                  onChangeText={setLocationQuery}
+                  onSubmitEditing={handleGeocode}
+                  returnKeyType="search"
+                  accessibilityLabel="Enter suburb or postcode"
+                />
+                <Pressable
+                  onPress={handleGeocode}
+                  style={[styles.submitBtn, (!locationQuery.trim() || geocoding) && { opacity: 0.4 }, { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44 }]}
+                  disabled={!locationQuery.trim() || geocoding}
+                  accessibilityRole="button"
+                  accessibilityLabel="Set location"
+                >
+                  <Text style={styles.submitText}>{geocoding ? '…' : 'Set'}</Text>
+                </Pressable>
+              </View>
+              {geocodeError ? <Text style={[styles.voiceError, { marginBottom: 12 }]}>{geocodeError}</Text> : null}
+            </>
+          )}
+          <Text style={styles.voiceHint}>Type your request or tap the mic</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%', paddingHorizontal: 8, marginBottom: 16 }}>
+            <TextInput
+              style={[styles.transcriptInput, { flex: 1, minHeight: 44, paddingVertical: 10 }]}
+              placeholder="e.g. plumber, lawn mowing…"
+              placeholderTextColor="rgba(255,255,255,0.4)"
+              value={transcript}
+              onChangeText={setTranscript}
+              onSubmitEditing={() => findBusinesses()}
+              returnKeyType="search"
+              accessibilityLabel="Search for a service"
+            />
+            <Pressable
+              onPress={() => findBusinesses()}
+              style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }, { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44 }]}
+              disabled={!transcript.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Search"
+            >
+              <Text style={styles.submitText}>Search</Text>
+            </Pressable>
+          </View>
           <Pressable onPress={startRecording} style={styles.micBtn} accessibilityRole="button" accessibilityLabel="Start voice recording">
             <Text style={styles.micIcon}>🎙️</Text>
           </Pressable>
@@ -289,7 +380,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
             <Pressable onPress={reset} style={styles.cancelBtn} accessibilityRole="button" accessibilityLabel="Start over">
               <Text style={styles.cancelText}>Start Over</Text>
             </Pressable>
-            <Pressable onPress={findBusinesses} style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Find businesses">
+            <Pressable onPress={() => findBusinesses()} style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Find businesses">
               <Text style={styles.submitText}>Find Businesses</Text>
             </Pressable>
           </View>
@@ -343,7 +434,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
             ))
           )}
           <Pressable onPress={reset} style={styles.newSearchBtn} accessibilityRole="button">
-            <Text style={styles.newSearchText}>🎙️ New Search</Text>
+            <Text style={styles.newSearchText}>New Search</Text>
           </Pressable>
         </>
       )}
@@ -394,11 +485,14 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
 
 // ── Fuel Tab ──
 function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCard) => void }) {
-  const { user } = useAuth();
+  const { user, updateUserLocation } = useAuth();
   const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeError, setGeocodeError] = useState('');
   const clientUser = user as api.ClientUser | null;
   const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
   const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
@@ -423,10 +517,53 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
     return () => { cancelled = true; clearInterval(interval); };
   }, [hasLocation, lat, lng, retryCount]);
 
+  const handleGeocode = async () => {
+    if (!locationQuery.trim() || geocoding) return;
+    setGeocoding(true);
+    setGeocodeError('');
+    try {
+      const data = await api.geocodeLocation(locationQuery.trim());
+      if (data.results.length === 0) {
+        setGeocodeError('No locations found. Try a suburb name or postcode.');
+        setGeocoding(false);
+        return;
+      }
+      const { latitude, longitude } = data.results[0];
+      await updateUserLocation(latitude, longitude);
+    } catch (e: any) {
+      setGeocodeError(e.message || 'Location search failed');
+    }
+    setGeocoding(false);
+  };
+
   if (!hasLocation) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.fuelLoading}>Waiting for location…</Text>
+        <Text style={styles.placeholderEmoji} aria-hidden={true}>📍</Text>
+        <Text style={styles.voiceTitle}>Enter your location</Text>
+        <Text style={[styles.voiceHint, { marginBottom: 16 }]}>Type a suburb or postcode to see nearby fuel prices</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%', paddingHorizontal: 16 }}>
+          <TextInput
+            style={[styles.transcriptInput, { flex: 1, minHeight: 44, paddingVertical: 10 }]}
+            placeholder="e.g. Parramatta or 2150"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            value={locationQuery}
+            onChangeText={setLocationQuery}
+            onSubmitEditing={handleGeocode}
+            returnKeyType="search"
+            accessibilityLabel="Enter suburb or postcode"
+          />
+          <Pressable
+            onPress={handleGeocode}
+            style={[styles.submitBtn, (!locationQuery.trim() || geocoding) && { opacity: 0.4 }, { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44 }]}
+            disabled={!locationQuery.trim() || geocoding}
+            accessibilityRole="button"
+            accessibilityLabel="Search location"
+          >
+            <Text style={styles.submitText}>{geocoding ? '…' : 'Search'}</Text>
+          </Pressable>
+        </View>
+        {geocodeError ? <Text style={[styles.voiceError, { marginTop: 12 }]}>{geocodeError}</Text> : null}
       </View>
     );
   }
@@ -467,9 +604,14 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
         <Pressable
           key={card.fuelType}
           style={styles.fuelCard}
-          onPress={() => onSelectStation?.(card)}
+          onPress={() => {
+            if (onSelectStation) { onSelectStation(card); return; }
+            if (card.stationLat && card.stationLng) {
+              Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${card.stationLat},${card.stationLng}&destination_place_id=&travelmode=driving`);
+            }
+          }}
           accessibilityRole="button"
-          accessibilityLabel={`${card.fuelLabel} at ${card.stationName}, ${card.pricePerLitre.toFixed(3)} dollars per litre`}
+          accessibilityLabel={`${card.fuelLabel} at ${card.stationName}, ${card.pricePerLitre.toFixed(3)} dollars per litre, tap for directions`}
         >
           <View style={styles.fuelCardHeader}>
             <Text style={styles.fuelType}>{card.fuelLabel}</Text>
@@ -483,6 +625,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
             <Text style={styles.fuelAddress} numberOfLines={1}>{card.stationAddress}</Text>
             <Text style={styles.fuelDist}>{card.distanceKm} km</Text>
           </View>
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 6, textAlign: 'right' }}>Tap for directions →</Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -587,6 +730,9 @@ function TrackTab() {
   }, []);
 
   const handleRemove = async (id: string) => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Remove this saved item?')) return;
+    }
     try {
       await api.removeFavorite(id);
       setItems(prev => prev.filter(i => i.id !== id));
@@ -786,7 +932,7 @@ export default function ClientDashboard() {
   };
 
   const TAB_BAR_HEIGHT = 74;
-  const NOTCH_WIDTH = 24;
+  const NOTCH_WIDTH = 48;
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
