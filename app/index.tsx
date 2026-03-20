@@ -729,7 +729,7 @@ function SupportIntake({
     '⛽ Real-time fuel price comparisons nearby',
     '📦 Best prices on goods & essentials',
     '🍔 Exclusive deals on food & dining',
-    '📊 Track subscriptions, purchases & expenses',
+    '� Save & track your favourite finds',
   ];
   const [q2CharIndex, setQ2CharIndex] = useState(0);
   const [q2Done, setQ2Done] = useState(false);
@@ -997,9 +997,17 @@ function SupportIntake({
     }, 600);
   };
 
-  // ── Handle Q2 No → reset and go back ──
+  // ── Handle Q2 No → go back to Q1 ──
   const handleQ2No = () => {
-    resetPitch();
+    q2Fade.setValue(0);
+    topicCloudFade.setValue(0);
+    setQ2CharIndex(0);
+    setQ2Done(false);
+    q2ButtonsFade.setValue(0);
+    q1Fade.setValue(1);
+    setPitchStep('q1');
+    setPitchDone(true);
+    buttonsFade.setValue(1);
   };
 
   // ── Handle Q3 Yes → show "✓", fade out Q3 + points, then sign-in ──
@@ -1014,9 +1022,19 @@ function SupportIntake({
     });
   };
 
-  // ── Handle Q3 No → reset and go back ──
+  // ── Handle Q3 No → go back to Q2 ──
   const handleQ3No = () => {
-    resetPitch();
+    q3Fade.setValue(0);
+    setQ3CharIndex(0);
+    setQ3Done(false);
+    setQ3PointsVisible(0);
+    q3PointFades.forEach(f => f.setValue(0));
+    q3ButtonsFade.setValue(0);
+    q2Fade.setValue(1);
+    topicCloudFade.setValue(1);
+    setPitchStep('q2');
+    setQ2Done(true);
+    q2ButtonsFade.setValue(1);
   };
 
   // ── Fade in sign-in buttons ──
@@ -1234,23 +1252,18 @@ function SupportIntake({
             },
             async () => {
               if (cancelled) return;
-              // Rejected — log out and go back to hero
+              // Rejected — proceed without location (degraded mode)
               setLocationPrompt(false);
-              setPhase('pitch');
-              loggingInFade.setValue(0);
-              pitchFade.setValue(1);
               loginInProgressRef.current = false;
-              await auth.logout();
-              resetPitch();
+              onComplete(null as any);
             },
             { enableHighAccuracy: true, timeout: 15000 }
           );
         } else {
-          // No geolocation API — log out
+          // No geolocation API — proceed without location
           setLocationPrompt(false);
           loginInProgressRef.current = false;
-          auth.logout();
-          resetPitch();
+          onComplete(null as any);
         }
       }
     }, 2500);
@@ -1515,9 +1528,18 @@ function SupportIntake({
             opacity: buttonsFade,
             flexDirection: 'row', justifyContent: 'center', gap: 20,
           }}>
-            <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
-              <button className="no-btn" onClick={handleNo} aria-label="No, skip this question">No</button>
-              <button className="yes-btn" onClick={handleYes} aria-label="Yes, I want to know best prices">Yes</button>
+            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 16, justifyContent: 'center', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 20, justifyContent: 'center', alignItems: 'center' }}>
+                <button className="no-btn" onClick={handleNo} aria-label="No, skip this question">No</button>
+                <button className="yes-btn" onClick={handleYes} aria-label="Yes, I want to know best prices">Yes</button>
+              </div>
+              <button
+                onClick={() => { setPitchStep('signin'); }}
+                aria-label="Skip to sign in"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8 }}
+              >
+                <span style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.45)', textDecoration: 'underline' }}>Skip to sign-in</span>
+              </button>
             </div>
           </Animated.View>
         )}
@@ -1825,9 +1847,29 @@ export default function HomeScreen() {
   // Location gate state for returning clients
   const [returningLocationPrompt, setReturningLocationPrompt] = useState(false);
   const locationGateCompleteRef = useRef(false);
+  const splashLiftedRef = useRef(false);
+
+  // Helper: lift splash screen immediately (without waiting for Three.js)
+  const liftSplash = useCallback(() => {
+    if (splashLiftedRef.current) return;
+    splashLiftedRef.current = true;
+    appFade.setValue(1);
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const splash = document.getElementById('splash');
+      if (splash) {
+        splash.style.opacity = '0';
+        setTimeout(() => { splash.remove(); setSplashGone(true); }, 500);
+      } else {
+        setSplashGone(true);
+      }
+    } else {
+      setSplashGone(true);
+    }
+  }, []);
 
   // If user is logged in, show appropriate screen
   useEffect(() => {
+    if (auth.isLoading) return;
     if (!auth.user) {
       // User logged out — reset gate so it runs on next login
       locationGateCompleteRef.current = false;
@@ -1836,6 +1878,7 @@ export default function HomeScreen() {
 
     if (auth.userType === 'employee') {
       setCurrentScreen('dashboard');
+      liftSplash();
     } else if (auth.userType === 'client') {
       // Skip if dashboard is already showing (location gate already passed)
       if (locationGateCompleteRef.current) return;
@@ -1856,6 +1899,7 @@ export default function HomeScreen() {
         setShowClientTabs(true);
         setMapBlurVisible(false);
         locationGateCompleteRef.current = true;
+        liftSplash();
       } else {
         // No saved location — request geolocation before showing dashboard
         setMapBlurVisible(true);
@@ -1872,6 +1916,7 @@ export default function HomeScreen() {
               setMapBlurVisible(false);
               setShowClientTabs(true);
               locationGateCompleteRef.current = true;
+              liftSplash();
             },
             async () => {
               // Denied — log out and go back to hero
@@ -1891,28 +1936,12 @@ export default function HomeScreen() {
         }
       }
     }
-  }, [auth.user, auth.userType]);
+  }, [auth.user, auth.userType, auth.isLoading]);
 
   // Fade in app once Three.js is ready — lift splash, then start animations
   useEffect(() => {
     if (threeReady) {
-      // Show content instantly behind the splash
-      appFade.setValue(1);
-      // Fade out the splash overlay
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        const splash = document.getElementById('splash');
-        if (splash) {
-          splash.style.opacity = '0';
-          setTimeout(() => {
-            splash.remove();
-            setSplashGone(true);
-          }, 500);
-        } else {
-          setSplashGone(true);
-        }
-      } else {
-        setSplashGone(true);
-      }
+      liftSplash();
     }
   }, [threeReady]);
 
@@ -2093,6 +2122,7 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                 </View>
+                {isMobileDevice && (
                 <Animated.View style={[styles.storeLogos, { opacity: logoFade, gap: 36 * uiScale, marginTop: 30 * uiScale }]}>
                     <Pressable onPress={() => {
                       const ua = navigator.userAgent || '';
@@ -2115,11 +2145,26 @@ export default function HomeScreen() {
                       <svg aria-label="Get it on Google Play" viewBox="0 0 24 24" width={66 * uiScale} height={66 * uiScale} fill="rgba(255,255,255,0.5)"><path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8C2.67 8 2 8.67 2 9.5v7c0 .83.67 1.5 1.5 1.5S5 17.33 5 16.5v-7C5 8.67 4.33 8 3.5 8zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48A5.84 5.84 0 0 0 12 1c-.96 0-1.86.23-2.66.63L7.85.15c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.31 1.31A5.983 5.983 0 0 0 6 7h12c0-2.21-1.2-4.15-2.97-5.18-.15-.09-.17-.26-.5.16zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>
                     </Pressable>
                   </Animated.View>
+                )}
               </Animated.View>
               {(
                 <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
                   <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
                   <BouncingArrow />
+                  {__DEV__ && (
+                    <Pressable
+                      onPress={async () => {
+                        try {
+                          await auth.testLogin('testuser', 'testpass');
+                        } catch {}
+                      }}
+                      style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 16 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Test login"
+                    >
+                      <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.35)', textAlign: 'center' }}>Test Login</Text>
+                    </Pressable>
+                  )}
                 </Animated.View>
               )}
             </Pressable>

@@ -135,6 +135,13 @@ export function getMe() {
   return request<{ userType: 'client' | 'employee'; user: ClientUser | EmployeeUser }>('/api/auth/me');
 }
 
+export function testLogin(username: string, password: string) {
+  return request<AuthResponse>('/api/auth/test-login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+}
+
 // ─── Location ───
 export function updateLocation(latitude: number, longitude: number) {
   return request<{ message: string }>('/api/location', {
@@ -380,4 +387,29 @@ export function changePassword(current_password: string, new_password: string) {
 
 export function getEarnings() {
   return request<Earnings>('/api/employees/earnings');
+}
+
+// ─── Favorites ───
+export interface SavedItem {
+  id: string;
+  item_type: 'fuel' | 'shop' | 'business';
+  item_data: FuelPriceCard | ProductResult | Business;
+  created_at: string;
+}
+
+export function getFavorites() {
+  return request<{ items: SavedItem[] }>('/api/favorites');
+}
+
+export function saveFavorite(item_type: 'fuel' | 'shop' | 'business', item_data: FuelPriceCard | ProductResult | Business) {
+  return request<SavedItem>('/api/favorites', {
+    method: 'POST',
+    body: JSON.stringify({ item_type, item_data }),
+  });
+}
+
+export function removeFavorite(id: string) {
+  return request<{ success: boolean }>(`/api/favorites/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }

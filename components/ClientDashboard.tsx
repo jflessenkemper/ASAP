@@ -50,7 +50,7 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
   );
 }
 
-type TabName = 'Jobs' | 'Fuel' | 'Shop' | 'Track';
+type TabName = 'Jobs' | 'Fuel' | 'Shop' | 'Track' | 'Profile';
 
 function TabIcon({ name, active }: { name: TabName; active: boolean }) {
   const color = active ? '#fff' : 'rgba(255,255,255,0.5)';
@@ -83,12 +83,46 @@ function TabIcon({ name, active }: { name: TabName; active: boolean }) {
     case 'Track':
       return (
         <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 20V10" />
-          <path d="M12 20V4" />
-          <path d="M6 20v-6" />
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+        </svg>
+      );
+    case 'Profile':
+      return (
+        <svg viewBox="0 0 24 24" style={svgStyle} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
         </svg>
       );
   }
+}
+
+// ── Save Bookmark Button ──
+function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' | 'business'; itemData: any }) {
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (saving || saved) return;
+    setSaving(true);
+    try {
+      await api.saveFavorite(itemType, itemData);
+      setSaved(true);
+    } catch {}
+    setSaving(false);
+  };
+
+  return (
+    <Pressable
+      onPress={handleSave}
+      style={{ padding: 8, opacity: saving ? 0.5 : 1 }}
+      accessibilityRole="button"
+      accessibilityLabel={saved ? 'Saved' : 'Save to favorites'}
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill={saved ? '#66BB6A' : 'none'} stroke={saved ? '#66BB6A' : 'rgba(255,255,255,0.5)'} strokeWidth="2">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+      </svg>
+    </Pressable>
+  );
 }
 
 // ── Jobs Tab — Voice → Transcribe → Business Cards ──
@@ -291,7 +325,10 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
               >
                 <View style={styles.bizCardHeader}>
                   <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
-                  <Text style={styles.bizRating}>⭐ {biz.rating.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={styles.bizRating}>⭐ {biz.rating.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
+                    <SaveBookmarkButton itemType="business" itemData={biz} />
+                  </View>
                 </View>
                 <Text style={styles.bizAddress} numberOfLines={1}>{biz.address}</Text>
                 <View style={styles.bizCardFooter}>
@@ -436,7 +473,10 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
         >
           <View style={styles.fuelCardHeader}>
             <Text style={styles.fuelType}>{card.fuelLabel}</Text>
-            <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(3)}/L</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(3)}/L</Text>
+              <SaveBookmarkButton itemType="fuel" itemData={card} />
+            </View>
           </View>
           <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
           <View style={styles.fuelCardFooter}>
@@ -514,7 +554,10 @@ function ShopTab() {
           <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
           <View style={styles.shopCardRow}>
             <Text style={styles.shopPrice}>{product.priceText}</Text>
-            <Text style={styles.shopSource}>{product.source}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.shopSource}>{product.source}</Text>
+              <SaveBookmarkButton itemType="shop" itemData={product} />
+            </View>
           </View>
           {product.sourceUrl ? <Text style={styles.shopLink}>View →</Text> : null}
         </Pressable>
@@ -523,13 +566,163 @@ function ShopTab() {
   );
 }
 
-// ── Track Tab — Basic Expense Tracker ──
+// ── Track Tab — Saved/Favorite Items ──
 function TrackTab() {
+  const [items, setItems] = useState<api.SavedItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await api.getFavorites();
+        if (!cancelled) setItems(data.items);
+      } catch (e: any) {
+        if (!cancelled) setError(e.message || 'Failed to load saved items');
+      }
+      if (!cancelled) setLoading(false);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleRemove = async (id: string) => {
+    try {
+      await api.removeFavorite(id);
+      setItems(prev => prev.filter(i => i.id !== id));
+    } catch {}
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.fuelLoading}>Loading saved items…</Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.fuelError}>{error}</Text>
+      </View>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.placeholderEmoji} aria-hidden={true}>🔖</Text>
+        <Text style={styles.placeholderTitle}>No saved items</Text>
+        <Text style={styles.placeholderText}>Tap the bookmark icon on Fuel, Shop, or Jobs cards to save them here</Text>
+      </View>
+    );
+  }
+
+  const fuelItems = items.filter(i => i.item_type === 'fuel');
+  const shopItems = items.filter(i => i.item_type === 'shop');
+  const bizItems = items.filter(i => i.item_type === 'business');
+
   return (
-    <View style={styles.placeholderContainer}>
-      <Text style={styles.placeholderEmoji} aria-hidden={true}>📊</Text>
-      <Text style={styles.placeholderTitle}>Track</Text>
-      <Text style={styles.placeholderText}>Coming soon</Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      {fuelItems.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle} accessibilityRole="header">⛽ Fuel</Text>
+          {fuelItems.map(item => {
+            const card = item.item_data as api.FuelPriceCard;
+            return (
+              <View key={item.id} style={styles.fuelCard}>
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                  <Text style={styles.removeIcon}>✕</Text>
+                </Pressable>
+                <View style={styles.fuelCardHeader}>
+                  <Text style={styles.fuelType}>{card.fuelLabel}</Text>
+                  <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(3)}/L</Text>
+                </View>
+                <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
+                <View style={styles.fuelCardFooter}>
+                  <Text style={styles.fuelAddress} numberOfLines={1}>{card.stationAddress}</Text>
+                  <Text style={styles.savedDate}>Saved {new Date(item.created_at).toLocaleDateString()}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </>
+      )}
+      {shopItems.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle} accessibilityRole="header">📦 Products</Text>
+          {shopItems.map(item => {
+            const product = item.item_data as api.ProductResult;
+            return (
+              <View key={item.id} style={styles.shopCard}>
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                  <Text style={styles.removeIcon}>✕</Text>
+                </Pressable>
+                <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
+                <View style={styles.shopCardRow}>
+                  <Text style={styles.shopPrice}>{product.priceText}</Text>
+                  <Text style={styles.shopSource}>{product.source}</Text>
+                </View>
+                <Text style={styles.savedDate}>Saved {new Date(item.created_at).toLocaleDateString()}</Text>
+              </View>
+            );
+          })}
+        </>
+      )}
+      {bizItems.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle} accessibilityRole="header">🔧 Businesses</Text>
+          {bizItems.map(item => {
+            const biz = item.item_data as api.Business;
+            return (
+              <View key={item.id} style={styles.bizCard}>
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                  <Text style={styles.removeIcon}>✕</Text>
+                </Pressable>
+                <View style={styles.bizCardHeader}>
+                  <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
+                  <Text style={styles.bizRating}>⭐ {biz.rating.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
+                </View>
+                <Text style={styles.bizAddress} numberOfLines={1}>{biz.address}</Text>
+                <Text style={styles.savedDate}>Saved {new Date(item.created_at).toLocaleDateString()}</Text>
+              </View>
+            );
+          })}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+// ── Profile Tab ──
+function ProfileTab() {
+  const auth = useAuth();
+  const clientUser = auth.user as api.ClientUser | null;
+  const initial = clientUser?.first_name?.charAt(0)?.toUpperCase() || '?';
+
+  return (
+    <View style={styles.profileContainer}>
+      <View style={styles.profileAvatar}>
+        <Text style={styles.profileInitial}>{initial}</Text>
+      </View>
+      <Text style={styles.profileName}>
+        {clientUser?.first_name} {clientUser?.last_name}
+      </Text>
+      <Text style={styles.profileEmail}>{clientUser?.email}</Text>
+      {clientUser?.created_at && (
+        <Text style={styles.profileSince}>
+          Member since {new Date(clientUser.created_at).toLocaleDateString()}
+        </Text>
+      )}
+      <Pressable
+        onPress={() => auth.logout()}
+        style={styles.logoutBtn}
+        accessibilityRole="button"
+        accessibilityLabel="Log out"
+      >
+        <Text style={styles.logoutText}>Log Out</Text>
+      </Pressable>
     </View>
   );
 }
@@ -540,8 +733,12 @@ export default function ClientDashboard() {
   const fadeIn = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(0)).current;
   const animatingRef = useRef(false);
-  const { height: vh } = useWindowDimensions();
-  const SHEET_HEIGHT = vh * 0.80;
+  const { width: vw } = useWindowDimensions();
+
+  // Measure tab positions for notch placement
+  const TABS: TabName[] = ['Jobs', 'Fuel', 'Shop', 'Track', 'Profile'];
+  const tabLayouts = useRef<Record<string, { x: number; width: number }>>({}).current;
+  const notchAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -557,26 +754,52 @@ export default function ClientDashboard() {
         animatingRef.current = false;
       });
     } else {
+      const wasOpen = activeTab !== null;
       setActiveTab(tab);
-      sheetAnim.setValue(0);
-      Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
+      if (!wasOpen) {
+        sheetAnim.setValue(0);
+        Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
+          animatingRef.current = false;
+        });
+      } else {
         animatingRef.current = false;
-      });
+      }
+      // Animate notch to new tab position
+      const layout = tabLayouts[tab];
+      if (layout) {
+        Animated.timing(notchAnim, {
+          toValue: layout.x + layout.width / 2,
+          duration: wasOpen ? 250 : 0,
+          useNativeDriver: false,
+        }).start();
+      }
     }
   };
 
+  const handleTabLayout = (tab: TabName, event: any) => {
+    const { x, width } = event.nativeEvent.layout;
+    tabLayouts[tab] = { x, width };
+    // Set initial notch position for active tab
+    if (activeTab === tab) {
+      notchAnim.setValue(x + width / 2);
+    }
+  };
+
+  const TAB_BAR_HEIGHT = 74;
+  const NOTCH_WIDTH = 24;
+
   return (
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
-      {/* Bottom Sheet Panel */}
+      {/* Full-screen panel above tab bar */}
       {activeTab && (
         <Animated.View style={[styles.sheet, {
-          height: SHEET_HEIGHT,
+          bottom: TAB_BAR_HEIGHT,
           opacity: sheetAnim,
           transform: [{ translateY: sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
         }]}>
           {/* Header inside sheet */}
           <View style={styles.sheetHeader}>
-            <Text style={styles.title} accessibilityRole="header">{activeTab}</Text>
+            <Text style={styles.title} accessibilityRole="header">{activeTab === 'Track' ? 'Saved' : activeTab}</Text>
           </View>
           {/* Tab Content */}
           <View style={styles.tabContent}>
@@ -584,19 +807,50 @@ export default function ClientDashboard() {
             {activeTab === 'Fuel' && <FuelTab />}
             {activeTab === 'Shop' && <ShopTab />}
             {activeTab === 'Track' && <TrackTab />}
+            {activeTab === 'Profile' && <ProfileTab />}
           </View>
         </Animated.View>
       )}
 
-      {/* Bottom Tab Bar — centered rounded pill */}
-      <View style={styles.tabBarOuter}>
+      {/* Notch bridge connecting sheet to active tab */}
+      {activeTab && (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            bottom: TAB_BAR_HEIGHT - 1,
+            left: 0,
+            right: 0,
+            height: 12,
+            zIndex: 11,
+            opacity: sheetAnim,
+          }}
+          pointerEvents="none"
+        >
+          <Animated.View
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: Animated.subtract(notchAnim, NOTCH_WIDTH / 2),
+              width: NOTCH_WIDTH,
+              height: 12,
+              backgroundColor: 'rgba(30, 30, 30, 0.92)',
+              borderBottomLeftRadius: 8,
+              borderBottomRightRadius: 8,
+            } as any}
+          />
+        </Animated.View>
+      )}
+
+      {/* Bottom Tab Bar */}
+      <View style={[styles.tabBarOuter, { height: TAB_BAR_HEIGHT }]}>
         <View style={styles.tabBar} accessibilityRole="tablist">
-          {(['Jobs', 'Fuel', 'Shop', 'Track'] as TabName[]).map(tab => {
+          {TABS.map(tab => {
             const isActive = activeTab === tab;
             return (
               <Pressable
                 key={tab}
                 onPress={() => openTab(tab)}
+                onLayout={(e) => handleTabLayout(tab, e)}
                 style={[styles.tabItem, isActive && styles.tabItemActive]}
                 accessibilityRole="tab"
                 accessibilityLabel={`${tab} tab`}
@@ -604,7 +858,7 @@ export default function ClientDashboard() {
               >
                 <View style={{ marginBottom: 3 }}><TabIcon name={tab} active={isActive} /></View>
                 <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-                  {tab}
+                  {tab === 'Track' ? 'Saved' : tab}
                 </Text>
               </Pressable>
             );
@@ -619,12 +873,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
   sheet: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 100,
+    left: 0,
+    right: 0,
+    top: 0,
     backgroundColor: 'rgba(30, 30, 30, 0.92)',
-    borderRadius: 20,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     overflow: 'hidden',
+    zIndex: 10,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -687,18 +943,13 @@ const styles = StyleSheet.create({
   tabItem: {
     alignItems: 'center',
     paddingVertical: 14,
-    paddingHorizontal: 28,
+    paddingHorizontal: 18,
     minHeight: 56,
     justifyContent: 'center',
     borderRadius: 999,
   },
   tabItemActive: {
-    backgroundColor: 'rgba(56, 142, 60, 0.15)',
-    shadowColor: '#388E3C',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   tabLabel: {
     fontFamily: FONTS.bold,
@@ -709,9 +960,6 @@ const styles = StyleSheet.create({
   },
   tabLabelActive: {
     color: '#fff',
-    textShadowColor: '#388E3C',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
   },
 
   // FAB
@@ -948,4 +1196,40 @@ const styles = StyleSheet.create({
   shopPrice: { fontFamily: FONTS.bold, fontSize: 22, color: '#66BB6A' },
   shopSource: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)' },
   shopLink: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.accent, marginTop: 4 },
+
+  // Remove button (SavedItemsTab)
+  removeBtn: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(239,83,80,0.12)',
+    minHeight: 36,
+    minWidth: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  removeIcon: { fontSize: 14, color: '#EF5350', fontFamily: FONTS.bold },
+  savedDate: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 6 },
+
+  // Profile tab
+  profileContainer: {
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 60,
+    paddingHorizontal: SPACING.lg,
+  },
+  profileAvatar: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(0,188,212,0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(0,188,212,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  profileInitial: { fontFamily: FONTS.bold, fontSize: 32, color: COLORS.accent },
+  profileName: { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.text, marginBottom: 4, textAlign: 'center' },
+  profileEmail: { fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 20 },
+  profileSince: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.4)', marginBottom: 40, textAlign: 'center' },
 });
