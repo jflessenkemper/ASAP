@@ -1228,6 +1228,7 @@ function SupportIntake({
               preciseLocationRef.current = loc;
               setPreciseLocation(loc);
               onLocationUpdate?.(loc);
+              auth.updateUserLocation(loc.lat, loc.lng);
               setLocationPrompt(false);
               onComplete(loc);
             },
@@ -1853,6 +1854,7 @@ export default function HomeScreen() {
               setMapLocation(loc);
               setMapZoom(15);
               setMapTilt(45);
+              auth.updateUserLocation(loc.lat, loc.lng);
               setReturningLocationPrompt(false);
               setMapBlurVisible(false);
               setShowClientTabs(true);
@@ -1928,6 +1930,7 @@ export default function HomeScreen() {
         setMapLocation(location);
         setMapZoom(15);
         setMapTilt(45);
+        auth.updateUserLocation(location.lat, location.lng);
       }
       setShowClientTabs(true);
     });
