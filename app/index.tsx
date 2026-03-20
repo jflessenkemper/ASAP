@@ -1845,9 +1845,11 @@ export default function HomeScreen() {
       setCurrentScreen('intake');
       intakeFade.setValue(0);
 
-      if (auth.user.latitude && auth.user.longitude) {
+      const savedLat = auth.user.latitude != null ? Number(auth.user.latitude) : null;
+      const savedLng = auth.user.longitude != null ? Number(auth.user.longitude) : null;
+      if (savedLat != null && savedLng != null && !isNaN(savedLat) && !isNaN(savedLng)) {
         // Has saved location — show dashboard directly
-        const loc = { lat: Number(auth.user.latitude), lng: Number(auth.user.longitude) };
+        const loc = { lat: savedLat, lng: savedLng };
         setMapLocation(loc);
         setMapZoom(15);
         setMapTilt(45);

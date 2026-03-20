@@ -35,7 +35,7 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
             </Text>
             {entry.evidence_url && /^https:\/\//.test(entry.evidence_url) && (
               <Pressable
-                onPress={() => window.open(entry.evidence_url!, '_blank')}
+                onPress={() => Linking.openURL(entry.evidence_url!)}
                 accessibilityRole="link"
                 accessibilityLabel="View photo evidence"
                 style={{ minHeight: 44, justifyContent: 'center' }}
@@ -95,7 +95,8 @@ function TabIcon({ name, active }: { name: TabName; active: boolean }) {
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
 
 function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) => void }) {
-  const user = useAuth().user as api.ClientUser | null;
+  const { user } = useAuth();
+  const clientUser = user as api.ClientUser | null;
   const [step, setStep] = useState<JobStep>('idle');
   const [transcript, setTranscript] = useState('');
   const [businesses, setBusinesses] = useState<api.Business[]>([]);
@@ -109,10 +110,11 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const [jobTimelines, setJobTimelines] = useState<Record<string, api.TimelineEntry[]>>({});
   const [showJobs, setShowJobs] = useState(false);
+  const [jobsError, setJobsError] = useState('');
 
   useEffect(() => {
     fetchJobs();
-    const interval = setInterval(fetchJobs, 30000);
+    const interval = setInterval(fetchJobs, 300000);
     return () => clearInterval(interval);
   }, []);
 
@@ -120,7 +122,10 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
     try {
       const data = await api.getClientJobs();
       setJobs(data);
-    } catch {}
+      setJobsError('');
+    } catch (e: any) {
+      setJobsError(e.message || 'Failed to load jobs');
+    }
   };
 
   const toggleTimeline = async (jobId: string) => {
@@ -137,6 +142,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const startRecording = useCallback(async () => {
     try {
       setError('');
+      if (typeof MediaRecorder === 'undefined') { setError('Voice recording is not supported on this device'); return; }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
         : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/wav';
@@ -171,9 +177,9 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
 
   const findBusinesses = useCallback(async () => {
     if (!transcript.trim()) return;
-    const lat = user?.latitude;
-    const lng = user?.longitude;
-    if (!lat || !lng) { setError('Location not available'); return; }
+    const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
+    const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+    if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) { setError('Location not available'); return; }
     setStep('searching');
     setError('');
     try {
@@ -185,7 +191,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
       setError(e.message || 'Search failed');
       setStep('confirm');
     }
-  }, [transcript, user]);
+  }, [transcript, clientUser]);
 
   const reset = useCallback(() => {
     setStep('idle');
@@ -276,7 +282,10 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
               <Pressable
                 key={biz.placeId || i}
                 style={styles.bizCard}
-                onPress={() => onSelectBusiness?.(biz)}
+                onPress={() => {
+                  if (onSelectBusiness) { onSelectBusiness(biz); return; }
+                  if (biz.placeId) Linking.openURL(`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(biz.placeId)}`);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`${biz.name}, rated ${biz.rating}`}
               >
@@ -308,6 +317,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
           <Text style={styles.jobsToggleText}>{showJobs ? '▲ Hide' : '▼ Show'} Your Jobs ({jobs.length})</Text>
         </Pressable>
       )}
+      {jobsError ? <Text style={styles.fuelError}>{jobsError}</Text> : null}
 
       {showJobs && activeJobs.map(job => (
         <Pressable key={job.id} onPress={() => toggleTimeline(job.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={job.description || 'Job'}>
@@ -345,43 +355,44 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   );
 }
 
-// ── Placeholder Tab ──
-function PlaceholderTab({ name }: { name: string }) {
-  return (
-    <View style={styles.placeholderContainer}>
-      <View style={{ marginBottom: 16 }}><TabIcon name={name as TabName} active={false} /></View>
-      <Text style={styles.placeholderTitle}>{name}</Text>
-      <Text style={styles.placeholderText}>Coming soon</Text>
-    </View>
-  );
-}
-
 // ── Fuel Tab ──
 function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCard) => void }) {
-  const user = useAuth().user as api.ClientUser | null;
+  const { user } = useAuth();
   const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  const fetchPrices = async () => {
-    const lat = user?.latitude;
-    const lng = user?.longitude;
-    if (!lat || !lng) { setError('Location not available'); setLoading(false); return; }
-    try {
-      setError('');
-      const data = await api.getFuelPrices(lat, lng, 15);
-      setPrices(data.prices);
-    } catch (e: any) {
-      setError(e.message || 'Failed to load fuel prices');
-    }
-    setLoading(false);
-  };
+  const [retryCount, setRetryCount] = useState(0);
+  const clientUser = user as api.ClientUser | null;
+  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
+  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+  const hasLocation = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
 
   useEffect(() => {
+    if (!hasLocation) { setLoading(true); return; }
+    let cancelled = false;
+    const fetchPrices = async () => {
+      try {
+        setError('');
+        setLoading(true);
+        const data = await api.getFuelPrices(lat!, lng!, 15);
+        if (!cancelled) setPrices(data.prices);
+      } catch (e: any) {
+        if (!cancelled) setError(e.message || 'Failed to load fuel prices');
+      }
+      if (!cancelled) setLoading(false);
+    };
     fetchPrices();
-    const interval = setInterval(fetchPrices, 30000);
-    return () => clearInterval(interval);
-  }, [user?.latitude, user?.longitude]);
+    const interval = setInterval(fetchPrices, 300000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [hasLocation, lat, lng, retryCount]);
+
+  if (!hasLocation) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.fuelLoading}>Waiting for location…</Text>
+      </View>
+    );
+  }
 
   if (loading) {
     return (
@@ -394,9 +405,9 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
   if (error) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.placeholderEmoji} aria-hidden>⛽</Text>
+        <Text style={styles.placeholderEmoji} aria-hidden={true}>⛽</Text>
         <Text style={styles.fuelError}>{error}</Text>
-        <Pressable onPress={() => { setLoading(true); fetchPrices(); }} style={styles.retryBtn} accessibilityRole="button">
+        <Pressable onPress={() => setRetryCount(c => c + 1)} style={styles.retryBtn} accessibilityRole="button">
           <Text style={styles.retryText}>Retry</Text>
         </Pressable>
       </View>
@@ -406,7 +417,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
   if (prices.length === 0) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.placeholderEmoji} aria-hidden>⛽</Text>
+        <Text style={styles.placeholderEmoji} aria-hidden={true}>⛽</Text>
         <Text style={styles.emptyText}>No fuel prices found nearby</Text>
       </View>
     );
@@ -447,7 +458,7 @@ function ShopTab() {
   const [searched, setSearched] = useState(false);
 
   const handleSearch = async () => {
-    if (!query.trim() || loading) return;
+    if (!query.trim() || query.trim().length < 2 || loading) return;
     setLoading(true);
     setError('');
     setSearched(true);
@@ -474,7 +485,7 @@ function ShopTab() {
           accessibilityLabel="Product search"
         />
         <Pressable onPress={handleSearch} style={[styles.shopSearchBtn, loading && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Search">
-          <Text style={styles.shopSearchIcon}>{loading ? '⏳' : '🔍'}</Text>
+          <Text style={styles.shopSearchIcon} aria-hidden={true}>{loading ? '⏳' : '🔍'}</Text>
         </Pressable>
       </View>
 
@@ -494,9 +505,9 @@ function ShopTab() {
 
       {results.map((product, i) => (
         <Pressable
-          key={i}
+          key={product.sourceUrl || `${product.title}-${i}`}
           style={styles.shopCard}
-          onPress={() => product.sourceUrl ? Linking.openURL(product.sourceUrl) : null}
+          onPress={() => product.sourceUrl && /^https:\/\//.test(product.sourceUrl) ? Linking.openURL(product.sourceUrl) : null}
           accessibilityRole="button"
           accessibilityLabel={`${product.title} from ${product.source}`}
         >
@@ -516,7 +527,7 @@ function ShopTab() {
 function TrackTab() {
   return (
     <View style={styles.placeholderContainer}>
-      <Text style={styles.placeholderEmoji} aria-hidden>📊</Text>
+      <Text style={styles.placeholderEmoji} aria-hidden={true}>📊</Text>
       <Text style={styles.placeholderTitle}>Track</Text>
       <Text style={styles.placeholderText}>Coming soon</Text>
     </View>
@@ -528,6 +539,7 @@ export default function ClientDashboard() {
   const [activeTab, setActiveTab] = useState<TabName | null>(null);
   const fadeIn = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(0)).current;
+  const animatingRef = useRef(false);
   const { height: vh } = useWindowDimensions();
   const SHEET_HEIGHT = vh * 0.80;
 
@@ -536,15 +548,20 @@ export default function ClientDashboard() {
   }, []);
 
   const openTab = (tab: TabName) => {
+    if (animatingRef.current) return;
+    animatingRef.current = true;
     if (activeTab === tab) {
       // Close
       Animated.timing(sheetAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
         setActiveTab(null);
+        animatingRef.current = false;
       });
     } else {
       setActiveTab(tab);
       sheetAnim.setValue(0);
-      Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
+        animatingRef.current = false;
+      });
     }
   };
 
@@ -555,6 +572,7 @@ export default function ClientDashboard() {
         <Animated.View style={[styles.sheet, {
           height: SHEET_HEIGHT,
           opacity: sheetAnim,
+          transform: [{ translateY: sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
         }]}>
           {/* Header inside sheet */}
           <View style={styles.sheetHeader}>
@@ -683,7 +701,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   tabLabel: {
-    fontFamily: 'Arial',
+    fontFamily: FONTS.bold,
     fontWeight: '700' as const,
     fontSize: 13,
     color: 'rgba(255,255,255,0.7)',
