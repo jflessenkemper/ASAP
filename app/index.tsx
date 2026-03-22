@@ -448,20 +448,6 @@ export default function HomeScreen() {
                 <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
                   <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
                   <BouncingArrow />
-                  {__DEV__ && (
-                    <Pressable
-                      onPress={async () => {
-                        try {
-                          await auth.testLogin('testuser', 'testpass');
-                        } catch {}
-                      }}
-                      style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 16 }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Test login"
-                    >
-                      <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.35)', textAlign: 'center' }}>Test Login</Text>
-                    </Pressable>
-                  )}
                 </Animated.View>
               )}
             </Pressable>
