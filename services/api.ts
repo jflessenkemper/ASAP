@@ -174,7 +174,7 @@ export interface FuelPriceCard {
 }
 
 export function getFuelPrices(lat: number, lng: number, radius: number = 15) {
-  return request<{ prices: FuelPriceCard[] }>(
+  return request<{ prices: FuelPriceCard[]; summary: string }>(
     `/api/fuel/best-prices?lat=${lat}&lng=${lng}&radius=${radius}`
   );
 }
@@ -244,10 +244,15 @@ export interface TimelineEntry {
   created_at: string;
 }
 
-export function createJob(description: string) {
+export function createJob(description: string, business?: { name: string; placeId: string; address: string }) {
   return request<Job>('/api/jobs', {
     method: 'POST',
-    body: JSON.stringify({ description }),
+    body: JSON.stringify({
+      description,
+      business_name: business?.name,
+      business_place_id: business?.placeId,
+      business_address: business?.address,
+    }),
   });
 }
 
@@ -424,6 +429,20 @@ export function saveFavorite(item_type: 'fuel' | 'shop' | 'business', item_data:
 
 export function removeFavorite(id: string) {
   return request<{ success: boolean }>(`/api/favorites/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// ─── Client Profile ───
+export function updateProfile(data: { first_name?: string; last_name?: string; phone?: string }) {
+  return request<{ user: ClientUser }>('/api/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteAccount() {
+  return request<{ message: string }>('/api/auth/account', {
     method: 'DELETE',
   });
 }

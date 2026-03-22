@@ -18,6 +18,7 @@ import DarkmorphismShowcase from '../components/DarkmorphismShowcase';
 import ClientDashboard from '../components/ClientDashboard';
 import EmployeeDashboard from '../components/EmployeeDashboard';
 import Screen2Map from '../components/Screen2Map';
+import MapAvatar from '../components/MapAvatar';
 import SupportIntake from '../components/SupportIntake';
 import EmployeeLogin from '../components/EmployeeLogin';
 import { useAuth } from '../contexts/AuthContext';
@@ -95,6 +96,8 @@ export default function HomeScreen() {
   const [mapTilt, setMapTilt] = useState(0);
   const [mapBlurVisible, setMapBlurVisible] = useState(true);
   const [showClientTabs, setShowClientTabs] = useState(false);
+  const [mapMarkers, setMapMarkers] = useState<Array<{ lat: number; lng: number; label: string; color?: string }>>([]);
+
   const intakeFade = useRef(new Animated.Value(1)).current;
 
   // Secret combo trackers
@@ -242,8 +245,8 @@ export default function HomeScreen() {
   // Show button after typing completes
   useEffect(() => {
     if (typingDone) {
-      Animated.timing(buttonFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-      Animated.timing(logoFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      Animated.timing(buttonFade, { toValue: 1, duration: 150, useNativeDriver: true }).start();
+      Animated.timing(logoFade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
     }
   }, [typingDone]);
 
@@ -401,8 +404,8 @@ export default function HomeScreen() {
                 <View style={styles.subtitleContainer}>
                   <TypewriterText
                     text="As Soon As Possible"
-                    delay={300}
-                    speed={60}
+                    delay={100}
+                    speed={25}
                     scale={uiScale}
                     started={splashGone && headingDone}
                     onComplete={() => setTypingDone(true)}
@@ -470,7 +473,8 @@ export default function HomeScreen() {
                 <div style={{
                   position: 'absolute' as const, inset: 0, zIndex: 0,
                 }}>
-                  <Screen2Map location={mapLocation} zoom={mapZoom} tilt={mapTilt} interactive={showClientTabs} />
+                  <Screen2Map location={mapLocation} zoom={mapZoom} tilt={mapTilt} interactive={showClientTabs} markers={mapMarkers} />
+                  {showClientTabs && mapLocation && <MapAvatar />}
                   <div style={{
                     position: 'absolute' as const, inset: 0,
                     background: 'rgba(33, 33, 33, 0.82)',
@@ -492,7 +496,7 @@ export default function HomeScreen() {
               </Animated.View>
               {showClientTabs && (
                 <View style={{ position: 'absolute' as any, inset: 0, zIndex: 2 }}>
-                  <ClientDashboard />
+                  <ClientDashboard onMarkersChange={setMapMarkers} />
                 </View>
               )}
               {returningLocationPrompt && (

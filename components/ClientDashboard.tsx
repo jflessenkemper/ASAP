@@ -1,9 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions, Linking, Platform } from 'react-native';
+import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, useWindowDimensions, Platform, Alert } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
 import usePageVisible from '../hooks/usePageVisible';
+
+// In-app browser for external links
+let WebBrowser: { openBrowserAsync: (url: string) => Promise<any> } | null = null;
+try { WebBrowser = require('expo-web-browser'); } catch {}
+function openLink(url: string) {
+  if (WebBrowser && /^https?:\/\//.test(url)) {
+    WebBrowser.openBrowserAsync(url);
+  }
+}
+
+const BOTTOM_BAR_HEIGHT = 64;
 
 const STATUS_COLORS: Record<string, string> = {
   pending: '#FF9800',
@@ -36,7 +47,7 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
             </Text>
             {entry.evidence_url && /^https:\/\//.test(entry.evidence_url) && (
               <Pressable
-                onPress={() => Linking.openURL(entry.evidence_url!)}
+                onPress={() => openLink(entry.evidence_url!)}
                 accessibilityRole="link"
                 accessibilityLabel="View photo evidence"
                 style={{ minHeight: 44, justifyContent: 'center' }}
@@ -145,7 +156,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
 // ── Jobs Tab — Voice → Transcribe → Business Cards ──
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
 
-function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) => void }) {
+function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b: api.Business) => void; onMarkersChange?: (markers: MapMarker[]) => void }) {
   const { user, updateUserLocation } = useAuth();
   const clientUser = user as api.ClientUser | null;
   const [step, setStep] = useState<JobStep>('idle');
@@ -158,6 +169,10 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const [locationQuery, setLocationQuery] = useState('');
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState('');
+
+  // Booking state for biz cards
+  const [bookingBiz, setBookingBiz] = useState<string | null>(null);
+  const [bookedBiz, setBookedBiz] = useState<Record<string, string>>({}); // placeId → biz name
 
   // Also keep existing jobs view
   const [jobs, setJobs] = useState<api.Job[]>([]);
@@ -247,6 +262,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
       const result = await api.findBusinesses(q, lat, lng);
       setBusinesses(result.businesses);
       setSearchQuery(result.query);
+      onMarkersChange?.(result.businesses.map((b: api.Business) => ({ lat: b.lat, lng: b.lng, label: `${b.name} (${b.distanceKm} km)`, color: '#6B9EFF' })));
       setStep('results');
     } catch (e: any) {
       setError(e.message || 'Search failed');
@@ -260,7 +276,22 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
     setBusinesses([]);
     setSearchQuery('');
     setError('');
-  }, []);
+    setBookedBiz({});
+    onMarkersChange?.([]);
+  }, [onMarkersChange]);
+
+  const handleBookBiz = useCallback(async (biz: api.Business) => {
+    if (bookingBiz) return;
+    setBookingBiz(biz.placeId);
+    try {
+      const desc = `"${transcript || searchQuery}" — ${biz.name}, ${biz.address}`;
+      await api.createJob(desc, { name: biz.name, placeId: biz.placeId, address: biz.address });
+      setBookedBiz(prev => ({ ...prev, [biz.placeId]: biz.name }));
+    } catch (e: any) {
+      setError(e.message || 'Couldn\u2019t create job');
+    }
+    setBookingBiz(null);
+  }, [bookingBiz, transcript, searchQuery]);
 
   const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
   const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
@@ -289,7 +320,8 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const pastJobs = jobs.filter(j => ['completed', 'cancelled'].includes(j.status));
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+    <>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, step === 'idle' && { paddingBottom: BOTTOM_BAR_HEIGHT + 24 }]}>
       {/* Voice Recording Flow */}
       {step === 'idle' && (
         <View style={styles.voiceSection}>
@@ -322,30 +354,6 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
             </>
           )}
           <Text style={styles.voiceHint}>Type your request or tap the mic</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%', paddingHorizontal: 8, marginBottom: 16 }}>
-            <TextInput
-              style={[styles.transcriptInput, { flex: 1, minHeight: 44, paddingVertical: 10 }]}
-              placeholder="e.g. plumber, lawn mowing…"
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              value={transcript}
-              onChangeText={setTranscript}
-              onSubmitEditing={() => findBusinesses()}
-              returnKeyType="search"
-              accessibilityLabel="Search for a service"
-            />
-            <Pressable
-              onPress={() => findBusinesses()}
-              style={[styles.submitBtn, !transcript.trim() && { opacity: 0.4 }, { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44 }]}
-              disabled={!transcript.trim()}
-              accessibilityRole="button"
-              accessibilityLabel="Search"
-            >
-              <Text style={styles.submitText}>Search</Text>
-            </Pressable>
-          </View>
-          <Pressable onPress={startRecording} style={styles.micBtn} accessibilityRole="button" accessibilityLabel="Start voice recording">
-            <Text style={styles.micIcon}>🎙️</Text>
-          </Pressable>
           {error ? <Text style={styles.voiceError}>{error}</Text> : null}
         </View>
       )}
@@ -410,17 +418,23 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
           {businesses.length === 0 ? (
             <Text style={styles.emptyText}>No businesses found nearby</Text>
           ) : (
-            businesses.map((biz, i) => (
-              <Pressable
+            businesses.map((biz, i) => {
+              const isBooked = !!bookedBiz[biz.placeId];
+              const isBooking = bookingBiz === biz.placeId;
+              return (
+              <View
                 key={biz.placeId || i}
                 style={styles.bizCard}
-                onPress={() => {
-                  if (onSelectBusiness) { onSelectBusiness(biz); return; }
-                  if (biz.placeId) Linking.openURL(`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(biz.placeId)}`);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`${biz.name}, rated ${biz.rating}`}
               >
+                {isBooked ? (
+                  <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+                    <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: '#66BB6A', textAlign: 'center' }}>✓ Job created</Text>
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: 4 }}>
+                      We'll connect you with {bookedBiz[biz.placeId]}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
                 <View style={styles.bizCardHeader}>
                   <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -437,8 +451,20 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
                     </Text>
                   )}
                 </View>
-              </Pressable>
-            ))
+                <Pressable
+                  onPress={() => handleBookBiz(biz)}
+                  style={[styles.bookBtn, isBooking && { opacity: 0.5 }]}
+                  disabled={isBooking}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Book ${biz.name}`}
+                >
+                  <Text style={styles.bookBtnText}>{isBooking ? 'Booking…' : 'Book'}</Text>
+                </Pressable>
+                  </>
+                )}
+              </View>
+              );
+            })
           )}
           <Pressable onPress={reset} style={styles.newSearchBtn} accessibilityRole="button">
             <Text style={styles.newSearchText}>New Search</Text>
@@ -487,13 +513,48 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
         </>
       )}
     </ScrollView>
+    {step === 'idle' && (
+      <View style={styles.bottomBar}>
+        <View style={styles.bottomBarInner}>
+          <TextInput
+            style={styles.bottomBarInput}
+            placeholder="e.g. plumber, lawn mowing…"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            value={transcript}
+            onChangeText={setTranscript}
+            onSubmitEditing={() => findBusinesses()}
+            returnKeyType="search"
+            accessibilityLabel="Search for a service"
+          />
+          <Pressable
+            onPress={startRecording}
+            style={styles.bottomBarMic}
+            accessibilityRole="button"
+            accessibilityLabel="Start voice recording"
+          >
+            <Text style={{ fontSize: 20 }}>🎙️</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => findBusinesses()}
+            style={[styles.bottomBarSend, !transcript.trim() && { opacity: 0.4 }]}
+            disabled={!transcript.trim()}
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+          >
+            <Text style={styles.bottomBarSendText}>Search</Text>
+          </Pressable>
+        </View>
+      </View>
+    )}
+    </>
   );
 }
 
 // ── Fuel Tab ──
-function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCard) => void }) {
+function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card: api.FuelPriceCard) => void; onMarkersChange?: (markers: MapMarker[]) => void }) {
   const { user, updateUserLocation } = useAuth();
   const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
+  const [summary, setSummary] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
@@ -514,7 +575,14 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
         setError('');
         setLoading(true);
         const data = await api.getFuelPrices(lat!, lng!, 15);
-        if (!cancelled) setPrices(data.prices);
+        if (!cancelled) {
+          setPrices(data.prices);
+          setSummary(data.summary || '');
+          onMarkersChange?.(data.prices
+            .filter((p: api.FuelPriceCard) => p.stationLat && p.stationLng)
+            .map((p: api.FuelPriceCard) => ({ lat: p.stationLat!, lng: p.stationLng!, label: `${p.fuelLabel} $${p.pricePerLitre.toFixed(3)} — ${p.stationName}`, color: '#66BB6A' }))
+          );
+        }
       } catch (e: any) {
         if (!cancelled) setError(e.message || 'Couldn\u2019t load fuel prices. Check your connection and try again.');
       }
@@ -608,6 +676,12 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      {summary ? (
+        <View style={styles.summaryCard}>
+          <Text style={{ fontFamily: FONTS.bold, fontSize: 14, color: '#66BB6A', marginBottom: 4 }}>💡 Gemini summary</Text>
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 20 }}>{summary}</Text>
+        </View>
+      ) : null}
       <Text style={styles.fuelSubtitle}>Best prices within 15 km</Text>
       {prices.map((card) => (
         <Pressable
@@ -616,7 +690,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
           onPress={() => {
             if (onSelectStation) { onSelectStation(card); return; }
             if (card.stationLat && card.stationLng) {
-              Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${card.stationLat},${card.stationLng}&destination_place_id=&travelmode=driving`);
+              openLink(`https://www.google.com/maps/dir/?api=1&destination=${card.stationLat},${card.stationLng}&destination_place_id=&travelmode=driving`);
             }
           }}
           accessibilityRole="button"
@@ -664,28 +738,20 @@ function ShopTab() {
   };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-      <View style={styles.shopSearchWrap}>
-        <TextInput
-          style={styles.shopInput}
-          placeholder="Search for a product…"
-          placeholderTextColor="rgba(255,255,255,0.4)"
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={handleSearch}
-          returnKeyType="search"
-          accessibilityLabel="Product search"
-        />
-        <Pressable onPress={handleSearch} style={[styles.shopSearchBtn, loading && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Search">
-          <Text style={styles.shopSearchIcon} aria-hidden={true}>{loading ? '⏳' : '🔍'}</Text>
-        </Pressable>
-      </View>
-
+    <>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: BOTTOM_BAR_HEIGHT + 24 }]}>
       {error ? <Text style={styles.fuelError}>{error}</Text> : null}
 
       {loading && (
         <View style={styles.voiceSection}>
           <Text style={styles.fuelLoading}>Searching for the best prices…</Text>
+        </View>
+      )}
+
+      {!loading && !searched && (
+        <View style={styles.voiceSection}>
+          <Text style={styles.voiceTitle}>Find the cheapest products</Text>
+          <Text style={styles.voiceHint}>Search for any product below</Text>
         </View>
       )}
 
@@ -698,11 +764,16 @@ function ShopTab() {
       {results.map((product, i) => (
         <Pressable
           key={product.sourceUrl || `${product.title}-${i}`}
-          style={styles.shopCard}
-          onPress={() => product.sourceUrl && /^https:\/\//.test(product.sourceUrl) ? Linking.openURL(product.sourceUrl) : null}
+          style={[styles.shopCard, i === 0 && results.length > 1 && { borderColor: 'rgba(56,142,60,0.5)', borderWidth: 2 }]}
+          onPress={() => product.sourceUrl && /^https:\/\//.test(product.sourceUrl) ? openLink(product.sourceUrl) : null}
           accessibilityRole="button"
-          accessibilityLabel={`${product.title} from ${product.source}`}
+          accessibilityLabel={`${product.title} from ${product.source}${i === 0 && results.length > 1 ? ', best deal' : ''}`}
         >
+          {i === 0 && results.length > 1 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontFamily: FONTS.bold, fontSize: 12, color: '#66BB6A' }}>💡 Best deal</Text>
+            </View>
+          )}
           <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
           <View style={styles.shopCardRow}>
             <Text style={styles.shopPrice}>{product.priceText}</Text>
@@ -715,6 +786,30 @@ function ShopTab() {
         </Pressable>
       ))}
     </ScrollView>
+    <View style={styles.bottomBar}>
+      <View style={styles.bottomBarInner}>
+        <TextInput
+          style={styles.bottomBarInput}
+          placeholder="Search for a product…"
+          placeholderTextColor="rgba(255,255,255,0.4)"
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={handleSearch}
+          returnKeyType="search"
+          accessibilityLabel="Product search"
+        />
+        <Pressable
+          onPress={handleSearch}
+          style={[styles.bottomBarSend, (!query.trim() || loading) && { opacity: 0.4 }]}
+          disabled={!query.trim() || loading}
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+        >
+          <Text style={styles.bottomBarSendText}>{loading ? '⏳' : 'Search'}</Text>
+        </Pressable>
+      </View>
+    </View>
+    </>
   );
 }
 
@@ -856,33 +951,202 @@ function ProfileTab() {
   const clientUser = auth.user as api.ClientUser | null;
   const initial = clientUser?.first_name?.charAt(0)?.toUpperCase() || '?';
 
+  const [firstName, setFirstName] = useState(clientUser?.first_name || '');
+  const [lastName, setLastName] = useState(clientUser?.last_name || '');
+  const [phone, setPhone] = useState(clientUser?.phone || '');
+  const [locationQuery, setLocationQuery] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeMsg, setGeocodeMsg] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const dirty = firstName !== (clientUser?.first_name || '') ||
+    lastName !== (clientUser?.last_name || '') ||
+    phone !== (clientUser?.phone || '');
+
+  const handleSave = async () => {
+    if (!dirty || saving) return;
+    setSaving(true);
+    setSaveMsg('');
+    try {
+      const result = await api.updateProfile({ first_name: firstName.trim(), last_name: lastName.trim(), phone: phone.trim() });
+      // Update auth context with new user data
+      if (result.user && auth.setUser) {
+        auth.setUser(result.user);
+      }
+      setSaveMsg('Saved');
+      setTimeout(() => setSaveMsg(''), 2000);
+    } catch (e: any) {
+      setSaveMsg(e.message || 'Couldn\u2019t save. Try again.');
+    }
+    setSaving(false);
+  };
+
+  const handleGeocode = async () => {
+    if (!locationQuery.trim() || geocoding) return;
+    setGeocoding(true);
+    setGeocodeMsg('');
+    try {
+      const data = await api.geocodeLocation(locationQuery.trim());
+      if (data.results.length === 0) {
+        setGeocodeMsg('No locations found');
+        setGeocoding(false);
+        return;
+      }
+      const { latitude, longitude, formatted_address } = data.results[0];
+      await auth.updateUserLocation(latitude, longitude);
+      setGeocodeMsg(`Updated to ${formatted_address}`);
+      setLocationQuery('');
+      setTimeout(() => setGeocodeMsg(''), 3000);
+    } catch (e: any) {
+      setGeocodeMsg(e.message || 'Location search failed');
+    }
+    setGeocoding(false);
+  };
+
+  const handleDelete = async () => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
+    }
+    setDeleting(true);
+    try {
+      await api.deleteAccount();
+      auth.logout();
+    } catch (e: any) {
+      setDeleting(false);
+      setSaveMsg(e.message || 'Couldn\u2019t delete account');
+    }
+  };
+
   return (
-    <View style={styles.profileContainer}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { alignItems: 'center' }]}>
       <View style={styles.profileAvatar}>
         <Text style={styles.profileInitial}>{initial}</Text>
       </View>
-      <Text style={styles.profileName}>
-        {clientUser?.first_name} {clientUser?.last_name}
-      </Text>
       <Text style={styles.profileEmail}>{clientUser?.email}</Text>
       {clientUser?.created_at && (
         <Text style={styles.profileSince}>
           Member since {new Date(clientUser.created_at).toLocaleDateString()}
         </Text>
       )}
+
+      {/* Editable fields */}
+      <View style={{ width: '100%', maxWidth: 400, gap: 12, marginBottom: 24 }}>
+        <View>
+          <Text style={styles.profileFieldLabel}>First name</Text>
+          <TextInput
+            style={styles.profileInput}
+            value={firstName}
+            onChangeText={setFirstName}
+            placeholder="First name"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            accessibilityLabel="First name"
+          />
+        </View>
+        <View>
+          <Text style={styles.profileFieldLabel}>Last name</Text>
+          <TextInput
+            style={styles.profileInput}
+            value={lastName}
+            onChangeText={setLastName}
+            placeholder="Last name"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            accessibilityLabel="Last name"
+          />
+        </View>
+        <View>
+          <Text style={styles.profileFieldLabel}>Phone</Text>
+          <TextInput
+            style={styles.profileInput}
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="e.g. 0412 345 678"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            keyboardType="phone-pad"
+            accessibilityLabel="Phone number"
+          />
+        </View>
+        {dirty && (
+          <Pressable
+            onPress={handleSave}
+            style={[styles.saveBtn, saving && { opacity: 0.5 }]}
+            disabled={saving}
+            accessibilityRole="button"
+            accessibilityLabel="Save profile changes"
+          >
+            <Text style={styles.saveBtnText}>{saving ? 'Saving…' : 'Save changes'}</Text>
+          </Pressable>
+        )}
+        {saveMsg ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: saveMsg === 'Saved' ? '#66BB6A' : '#EF5350', textAlign: 'center' }}>{saveMsg}</Text> : null}
+      </View>
+
+      {/* Location */}
+      <View style={{ width: '100%', maxWidth: 400, marginBottom: 24 }}>
+        <Text style={styles.profileFieldLabel}>Location</Text>
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.6)', marginBottom: 8 }}>
+          {clientUser?.latitude != null ? `Set (${Number(clientUser.latitude).toFixed(2)}, ${Number(clientUser.longitude).toFixed(2)})` : 'Not set'}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <TextInput
+            style={[styles.profileInput, { flex: 1 }]}
+            value={locationQuery}
+            onChangeText={setLocationQuery}
+            onSubmitEditing={handleGeocode}
+            placeholder="Suburb or postcode"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            returnKeyType="search"
+            accessibilityLabel="Change location"
+          />
+          <Pressable
+            onPress={handleGeocode}
+            style={[styles.submitBtn, (!locationQuery.trim() || geocoding) && { opacity: 0.4 }]}
+            disabled={!locationQuery.trim() || geocoding}
+            accessibilityRole="button"
+          >
+            <Text style={styles.submitText}>{geocoding ? '…' : 'Update'}</Text>
+          </Pressable>
+        </View>
+        {geocodeMsg ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: geocodeMsg.startsWith('Updated') ? '#66BB6A' : '#EF5350', marginTop: 6 }}>{geocodeMsg}</Text> : null}
+      </View>
+
+      {/* Help */}
       <Pressable
-        onPress={() => auth.logout()}
-        style={styles.logoutBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Log out"
+        onPress={() => openLink('mailto:support@asap.au')}
+        style={{ paddingVertical: 14, minHeight: 44, alignItems: 'center', width: '100%', maxWidth: 400 }}
+        accessibilityRole="link"
+        accessibilityLabel="Contact support"
       >
-        <Text style={styles.logoutText}>Log out</Text>
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 15, color: COLORS.accent }}>Need help? Contact support</Text>
       </Pressable>
-    </View>
+
+      {/* Actions */}
+      <View style={{ width: '100%', maxWidth: 400, gap: 12, marginTop: 24, marginBottom: 40 }}>
+        <Pressable
+          onPress={() => auth.logout()}
+          style={styles.logoutBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+        >
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+        <Pressable
+          onPress={handleDelete}
+          style={[styles.deleteBtn, deleting && { opacity: 0.5 }]}
+          disabled={deleting}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account"
+        >
+          <Text style={styles.deleteBtnText}>{deleting ? 'Deleting…' : 'Delete account'}</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
   );
 }
 
-export default function ClientDashboard() {
+import { MapMarker } from './Screen2Map';
+
+export default function ClientDashboard({ onMarkersChange }: { onMarkersChange?: (markers: MapMarker[]) => void }) {
   const auth = useAuth();
   const [activeTab, setActiveTab] = useState<TabName | null>(null);
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -893,6 +1157,10 @@ export default function ClientDashboard() {
   const sheetAnim = useRef(new Animated.Value(0)).current;
   const animatingRef = useRef(false);
   const { width: vw } = useWindowDimensions();
+
+  // Swipe-down tracking
+  const swipeStartY = useRef<number | null>(null);
+  const swipeDeltaY = useRef(new Animated.Value(0)).current;
 
   // Measure tab positions for notch placement
   const TABS: TabName[] = ['Jobs', 'Fuel', 'Shop', 'Track', 'Profile'];
@@ -917,23 +1185,34 @@ export default function ClientDashboard() {
     });
   };
 
-  // Escape key closes welcome overlay (WCAG 2.1.2)
+  const closePanel = useCallback(() => {
+    if (animatingRef.current || !activeTab) return;
+    animatingRef.current = true;
+    onMarkersChange?.([]);
+    Animated.timing(sheetAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
+      setActiveTab(null);
+      animatingRef.current = false;
+    });
+  }, [activeTab, sheetAnim, onMarkersChange]);
+
+  // Escape key closes panels (WCAG 2.1.2)
   useEffect(() => {
-    if (!showWelcome || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissWelcome(); };
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showWelcome) { dismissWelcome(); return; }
+      if (activeTab) { closePanel(); }
+    };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [showWelcome]);
+  }, [showWelcome, activeTab, closePanel]);
 
   const openTab = (tab: TabName) => {
     if (animatingRef.current) return;
     animatingRef.current = true;
     if (activeTab === tab) {
-      // Close
-      Animated.timing(sheetAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
-        setActiveTab(null);
-        animatingRef.current = false;
-      });
+      closePanel();
+      return;
     } else {
       const wasOpen = activeTab !== null;
       setActiveTab(tab);
@@ -957,6 +1236,28 @@ export default function ClientDashboard() {
     }
   };
 
+  // Swipe-down handlers
+  const handleSwipeStart = (e: any) => {
+    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
+    swipeStartY.current = y;
+  };
+  const handleSwipeMove = (e: any) => {
+    if (swipeStartY.current == null) return;
+    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
+    const delta = Math.max(0, y - swipeStartY.current);
+    swipeDeltaY.setValue(delta);
+  };
+  const handleSwipeEnd = (e: any) => {
+    if (swipeStartY.current == null) return;
+    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
+    const delta = y - swipeStartY.current;
+    swipeStartY.current = null;
+    if (delta > 100) {
+      closePanel();
+    }
+    Animated.timing(swipeDeltaY, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+  };
+
   const handleTabLayout = (tab: TabName, event: any) => {
     const { x, width } = event.nativeEvent.layout;
     tabLayouts[tab] = { x, width };
@@ -973,19 +1274,36 @@ export default function ClientDashboard() {
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
       {/* Full-screen panel above tab bar */}
       {activeTab && (
-        <Animated.View style={[styles.sheet, {
-          bottom: TAB_BAR_HEIGHT,
-          opacity: sheetAnim,
-          transform: [{ translateY: sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
-        }]}>
+        <Animated.View
+          style={[styles.sheet, {
+            bottom: TAB_BAR_HEIGHT,
+            opacity: sheetAnim,
+            transform: [
+              { translateY: Animated.add(sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }), swipeDeltaY) },
+            ],
+          }]}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderGrant={handleSwipeStart}
+          onResponderMove={handleSwipeMove}
+          onResponderRelease={handleSwipeEnd}
+        >
           {/* Header inside sheet */}
           <View style={styles.sheetHeader}>
             <Text style={styles.title} accessibilityRole="header">{activeTab === 'Track' ? 'Saved' : activeTab}</Text>
+            <Pressable
+              onPress={closePanel}
+              style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close panel"
+            >
+              <Text style={styles.closeBtnText}>✕</Text>
+            </Pressable>
           </View>
           {/* Tab Content */}
           <View style={styles.tabContent}>
-            {activeTab === 'Jobs' && <JobsTab />}
-            {activeTab === 'Fuel' && <FuelTab />}
+            {activeTab === 'Jobs' && <JobsTab onMarkersChange={onMarkersChange} />}
+            {activeTab === 'Fuel' && <FuelTab onMarkersChange={onMarkersChange} />}
             {activeTab === 'Shop' && <ShopTab />}
             {activeTab === 'Track' && <TrackTab />}
             {activeTab === 'Profile' && <ProfileTab />}
@@ -1161,7 +1479,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    backgroundColor: 'rgba(30, 30, 30, 0.92)',
+    backgroundColor: 'rgba(20, 20, 20, 0.85)',
+    // @ts-expect-error web-only properties
+    backdropFilter: 'blur(20px)',
+    WebkitBackdropFilter: 'blur(20px)',
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     overflow: 'hidden',
@@ -1201,6 +1522,68 @@ const styles = StyleSheet.create({
   },
   logoutText: { fontFamily: FONTS.regular, color: COLORS.text, fontSize: 14, letterSpacing: 1 },
   tabContent: { flex: 1 },
+
+  // Bottom input bar (thumb zone)
+  bottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(20, 20, 20, 0.92)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+  },
+  bottomBarInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    maxWidth: 500,
+    alignSelf: 'center',
+    width: '100%',
+    // @ts-expect-error web shadow
+    boxShadow: '0 -2px 12px rgba(0,0,0,0.3)',
+  },
+  bottomBarInput: {
+    flex: 1,
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    color: COLORS.text,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    minHeight: 44,
+  },
+  bottomBarMic: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(56,142,60,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  bottomBarSend: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(56,142,60,0.25)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.4)',
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  bottomBarSendText: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    color: '#66BB6A',
+  },
+
   bottomFade: {
     position: 'absolute',
     left: 0,
@@ -1515,6 +1898,87 @@ const styles = StyleSheet.create({
   },
   profileInitial: { fontFamily: FONTS.bold, fontSize: 32, color: COLORS.accent },
   profileName: { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.text, marginBottom: 4, textAlign: 'center' },
-  profileEmail: { fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.7)', marginBottom: 20 },
-  profileSince: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.58)', marginBottom: 40, textAlign: 'center' },
+  profileEmail: { fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.7)', marginBottom: 8 },
+  profileSince: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.58)', marginBottom: 24, textAlign: 'center' },
+  profileFieldLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.5)',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    textTransform: 'uppercase' as const,
+  },
+  profileInput: {
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    color: COLORS.text,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 44,
+  },
+  saveBtn: {
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(56,142,60,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.4)',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  saveBtnText: { fontFamily: FONTS.bold, fontSize: 15, color: '#66BB6A' },
+  deleteBtn: {
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(239,83,80,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,83,80,0.25)',
+    alignItems: 'center',
+  },
+  deleteBtnText: { fontFamily: FONTS.bold, fontSize: 15, color: '#EF5350' },
+
+  // Close button
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 18,
+    color: 'rgba(255,255,255,0.7)',
+  },
+
+  // Book button (biz card)
+  bookBtn: {
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(56,142,60,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.4)',
+    alignItems: 'center',
+  },
+  bookBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 15,
+    color: '#66BB6A',
+    letterSpacing: 0.5,
+  },
+
+  // Gemini summary card (fuel tab)
+  summaryCard: {
+    backgroundColor: 'rgba(56,142,60,0.08)',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(56,142,60,0.25)',
+  },
 });

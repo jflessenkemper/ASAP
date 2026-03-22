@@ -2,7 +2,14 @@ import React, { useRef, useState, useEffect } from 'react';
 import { DARK_MAP_STYLE } from '../constants/theme';
 import { isAppleDevice, API_BASE, getIpGeolocation } from '../utils/helpers';
 
-export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false }: { location?: { lat: number; lng: number } | null; zoom?: number; tilt?: number; interactive?: boolean }) {
+export interface MapMarker {
+  lat: number;
+  lng: number;
+  label: string;
+  color?: string;
+}
+
+export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false, markers = [] }: { location?: { lat: number; lng: number } | null; zoom?: number; tilt?: number; interactive?: boolean; markers?: MapMarker[] }) {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [useApple, setUseApple] = useState(false);
@@ -234,6 +241,59 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
       return () => clearInterval(timer);
     }
   }, [zoom, tilt, useApple]);
+
+  // Render markers on the map
+  const markerRefsGoogle = useRef<any[]>([]);
+  const markerRefsApple = useRef<any[]>([]);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    if (useApple) {
+      // Clear old annotations
+      markerRefsApple.current.forEach((a: any) => {
+        try { mapRef.current.removeAnnotation(a); } catch {}
+      });
+      markerRefsApple.current = [];
+
+      const mapkit = (window as any).mapkit;
+      if (!mapkit) return;
+
+      markers.forEach(m => {
+        const coord = new mapkit.Coordinate(m.lat, m.lng);
+        const ann = new mapkit.MarkerAnnotation(coord, {
+          color: m.color || '#66BB6A',
+          title: m.label,
+        });
+        mapRef.current.addAnnotation(ann);
+        markerRefsApple.current.push(ann);
+      });
+    } else {
+      // Google Maps markers
+      markerRefsGoogle.current.forEach((marker: any) => marker.setMap(null));
+      markerRefsGoogle.current = [];
+
+      const google = (window as any).google;
+      if (!google?.maps) return;
+
+      markers.forEach(m => {
+        const marker = new google.maps.Marker({
+          position: { lat: m.lat, lng: m.lng },
+          map: mapRef.current,
+          title: m.label,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            fillColor: m.color || '#66BB6A',
+            fillOpacity: 1,
+            strokeColor: '#fff',
+            strokeWeight: 2,
+            scale: 8,
+          },
+        });
+        markerRefsGoogle.current.push(marker);
+      });
+    }
+  }, [markers, useApple]);
 
   return (
     <div

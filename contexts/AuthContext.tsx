@@ -15,6 +15,7 @@ interface AuthContextValue extends AuthState {
   verifyEmployee2FA: (employee_id: string, code: string) => Promise<void>;
   testLogin: (username: string, password: string) => Promise<void>;
   updateUserLocation: (latitude: number, longitude: number) => Promise<void>;
+  setUser: (user: api.ClientUser | api.EmployeeUser) => void;
   logout: () => Promise<void>;
 }
 
@@ -107,6 +108,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try { await api.updateLocation(latitude, longitude); } catch {}
   }, []);
 
+  const setUser = useCallback((user: api.ClientUser | api.EmployeeUser) => {
+    setState(prev => ({ ...prev, user }));
+  }, []);
+
   return (
     <AuthContext.Provider value={{
       ...state,
@@ -116,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       verifyEmployee2FA,
       testLogin,
       updateUserLocation,
+      setUser,
       logout,
     }}>
       {children}
