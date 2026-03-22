@@ -28,24 +28,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: null,
   });
 
-  // Auto-login: check for existing valid session (cookie-based on web)
+  // DEV: Reset user session on every app restart to test new-user experience
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        const res = await api.getMe();
-        if (!cancelled) {
-          setState({
-            isLoading: false,
-            userType: res.userType,
-            user: res.user,
-            token: api.loadToken(),
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setState({ isLoading: false, userType: null, user: null, token: null });
-        }
+      try { await api.logout(); } catch {}
+      api.setToken(null);
+      try { localStorage.removeItem('asap_visited'); } catch {}
+      if (!cancelled) {
+        setState({ isLoading: false, userType: null, user: null, token: null });
       }
     })();
     return () => { cancelled = true; };

@@ -1,6 +1,6 @@
 ---
 description: "Use when: REST API design review, endpoint consistency, error response standardization, API versioning strategy, request/response schema validation, rate limiting audit, API documentation, breaking change detection, pagination patterns, HTTP status code correctness"
-tools: [read, search, execute, agent, todo]
+tools: [read, search, execute, edit, agent, todo]
 name: "API Reviewer"
 argument-hint: "Describe what to review — e.g. 'all endpoints', 'auth routes', 'check for breaking changes', 'full audit'"
 ---

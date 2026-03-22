@@ -1,6 +1,6 @@
 ---
 description: "Use when: security review, auth flow auditing, API hardening, injection testing, secrets scanning, OWASP Top 10, XSS/CSRF/SSRF checks, rate limiting review, input validation, data privacy, token management, HTTPS enforcement, dependency vulnerability scanning"
-tools: [read, search, execute, agent, todo]
+tools: [read, search, execute, edit, agent, todo]
 name: "Security Auditor"
 argument-hint: "Describe which area to audit (auth, API, client bundle, database, full audit) — or say 'full audit' to review everything"
 ---

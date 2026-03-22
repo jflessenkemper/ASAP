@@ -1,6 +1,6 @@
 ---
 description: "Use when: page load optimization, bundle size analysis, memory leak detection, render performance, API latency, image optimization, caching strategy, React re-render auditing, Three.js performance, animation frame drops, network waterfall, Lighthouse scoring"
-tools: [read, search, execute, agent, todo]
+tools: [read, search, execute, edit, agent, todo]
 name: "Performance"
 argument-hint: "Describe what feels slow or say 'full audit' — e.g. 'initial load is slow', 'fuel tab lags', 'bundle too big'"
 ---
