@@ -245,8 +245,8 @@ export default function HomeScreen() {
   // Show button after typing completes
   useEffect(() => {
     if (typingDone) {
-      Animated.timing(buttonFade, { toValue: 1, duration: 150, useNativeDriver: true }).start();
-      Animated.timing(logoFade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      Animated.timing(buttonFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+      Animated.timing(logoFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     }
   }, [typingDone]);
 
@@ -404,8 +404,8 @@ export default function HomeScreen() {
                 <View style={styles.subtitleContainer}>
                   <TypewriterText
                     text="As Soon As Possible"
-                    delay={100}
-                    speed={25}
+                    delay={300}
+                    speed={50}
                     scale={uiScale}
                     started={splashGone && headingDone}
                     onComplete={() => setTypingDone(true)}

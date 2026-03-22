@@ -1547,7 +1547,6 @@ const styles = StyleSheet.create({
     maxWidth: 500,
     alignSelf: 'center',
     width: '100%',
-    // @ts-expect-error web shadow
     boxShadow: '0 -2px 12px rgba(0,0,0,0.3)',
   },
   bottomBarInput: {

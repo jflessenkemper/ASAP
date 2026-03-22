@@ -121,14 +121,25 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     const init = () => {
       const google = (window as any).google;
       if (!google?.maps || !mapDivRef.current || mapRef.current) return;
-      mapRef.current = new google.maps.Map(mapDivRef.current, {
+      const googleMapId = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || '';
+      const mapOptions: any = {
         center: location || { lat: -33.8688, lng: 151.2093 },
         zoom,
         disableDefaultUI: true,
-        styles: DARK_MAP_STYLE,
         gestureHandling: interactive ? 'auto' : 'none',
         keyboardShortcuts: false,
-      });
+      };
+      // Vector maps (mapId) enable 3D tilt at any zoom — use cloud styling
+      // Raster maps use local DARK_MAP_STYLE, tilt only at zoom 18+
+      if (googleMapId) {
+        mapOptions.mapId = googleMapId;
+        mapOptions.colorScheme = google.maps.ColorScheme?.DARK || 'DARK';
+        mapOptions.tilt = tilt;
+        mapOptions.heading = 0;
+      } else {
+        mapOptions.styles = DARK_MAP_STYLE;
+      }
+      mapRef.current = new google.maps.Map(mapDivRef.current, mapOptions);
       if (!location) {
         getIpGeolocation()
           .then(geo => {
@@ -157,18 +168,51 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     }
   };
 
-  // Pan to precise location when it changes
+  // Pan + zoom to precise location when it changes (slow cinematic zoom)
+  const prevLocationRef = useRef(location);
   useEffect(() => {
     if (!location || !mapRef.current) return;
+    const isNewLocation = !prevLocationRef.current ||
+      prevLocationRef.current.lat !== location.lat ||
+      prevLocationRef.current.lng !== location.lng;
+    prevLocationRef.current = location;
+    if (!isNewLocation) return;
+
     if (useApple) {
       const mapkit = (window as any).mapkit;
       if (mapkit) {
-        mapRef.current.setCenterAnimated(
-          new mapkit.Coordinate(location.lat, location.lng)
-        );
+        // First pan to location at current distance
+        mapRef.current.setCenterAnimated(new mapkit.Coordinate(location.lat, location.lng));
+        // Then slowly zoom in with tilt over 3 seconds
+        setTimeout(() => {
+          if (!mapRef.current) return;
+          const dist = Math.max(500, 50000 / Math.pow(2, zoom - 11));
+          const cam = new mapkit.MapCamera();
+          cam.centerCoordinate = new mapkit.Coordinate(location.lat, location.lng);
+          cam.distance = dist;
+          cam.pitch = tilt;
+          mapRef.current.setCameraAnimated(cam);
+        }, 800);
       }
     } else {
+      // Google Maps: pan first, then step through zoom levels slowly
       mapRef.current.panTo(location);
+      const startZoom = mapRef.current.getZoom() || 11;
+      const targetZoom = zoom;
+      if (startZoom < targetZoom) {
+        let current = startZoom;
+        const timer = setInterval(() => {
+          current++;
+          if (!mapRef.current) { clearInterval(timer); return; }
+          mapRef.current.setZoom(current);
+          if (current >= targetZoom) {
+            clearInterval(timer);
+            if (tilt) mapRef.current.setTilt(tilt);
+          }
+        }, 600);
+      } else {
+        if (tilt) mapRef.current.setTilt(tilt);
+      }
     }
   }, [location, useApple]);
 
