@@ -59,6 +59,67 @@ async function request<T>(
   }
 }
 
+// ─── Public (no auth) requests ───
+async function publicRequest<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> || {}),
+  };
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(body.error || `Request failed: ${res.status}`);
+    }
+
+    return res.json();
+  } catch (err: any) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ─── Public API (anonymous browsing) ───
+export function getPublicFuelPrices(lat: number, lng: number, radius: number = 15) {
+  return publicRequest<{ prices: FuelPriceCard[]; summary: string }>(
+    `/api/public/fuel?lat=${lat}&lng=${lng}&radius=${radius}`
+  );
+}
+
+export function searchPublicProducts(query: string) {
+  return publicRequest<{ results: ProductResult[] }>('/api/public/shop', {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  });
+}
+
+export function findPublicBusinesses(description: string, lat: number, lng: number) {
+  return publicRequest<{ businesses: Business[]; query: string }>('/api/public/businesses', {
+    method: 'POST',
+    body: JSON.stringify({ description, lat, lng }),
+  });
+}
+
+export function geocodePublic(query: string) {
+  return publicRequest<{ results: GeocodeResult[] }>(`/api/public/geocode?q=${encodeURIComponent(query)}`);
+}
+
 // ─── Auth ───
 export interface ClientUser {
   id: string;

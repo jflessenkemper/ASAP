@@ -4,6 +4,7 @@ import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
 import usePageVisible from '../hooks/usePageVisible';
+import SignInModal from './SignInModal';
 
 // In-app browser for external links
 let WebBrowser: { openBrowserAsync: (url: string) => Promise<any> } | null = null;
@@ -15,6 +16,23 @@ function openLink(url: string) {
 }
 
 const BOTTOM_BAR_HEIGHT = 64;
+
+// ── Reusable spinner ──
+function Spinner({ size = 32, color = '#388E3C' }: { size?: number; color?: string }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{
+        width: size, height: size,
+        border: `3px solid rgba(255,255,255,0.12)`,
+        borderTopColor: color,
+        borderRadius: '50%',
+        animation: 'dash-spin 0.8s linear infinite',
+      } as any} />
+      <style>{`@keyframes dash-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { [style*="dash-spin"] { animation: none !important; } }`}</style>
+    </View>
+  );
+}
 
 const STATUS_COLORS: Record<string, string> = {
   pending: '#FF9800',
@@ -110,12 +128,18 @@ function TabIcon({ name, active }: { name: TabName; active: boolean }) {
 
 // ── Save Bookmark Button ──
 function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' | 'business'; itemData: any }) {
+  const { user } = useAuth();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const handleToggle = async () => {
+    if (!user) {
+      setError('Sign in to save');
+      setTimeout(() => setError(''), 2000);
+      return;
+    }
     if (saving) return;
     setSaving(true);
     setError('');
@@ -156,7 +180,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
 // ── Jobs Tab — Voice → Transcribe → Business Cards ──
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
 
-function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b: api.Business) => void; onMarkersChange?: (markers: MapMarker[]) => void }) {
+function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation }: { onSelectBusiness?: (b: api.Business) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
   const { user, updateUserLocation } = useAuth();
   const clientUser = user as api.ClientUser | null;
   const [step, setStep] = useState<JobStep>('idle');
@@ -194,9 +218,10 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
   }, [pageVisible]);
 
   const fetchJobs = async () => {
+    if (!clientUser) return; // Anonymous — no jobs to fetch
     try {
       const data = await api.getClientJobs();
-      setJobs(data);
+      setJobs(data || []);
       setJobsError('');
     } catch (e: any) {
       setJobsError(e.message || 'Couldn\u2019t load your jobs. Pull down to retry.');
@@ -253,13 +278,15 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
   const findBusinesses = useCallback(async (query?: string) => {
     const q = (query ?? transcript).trim();
     if (!q) return;
-    const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
-    const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+    const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : mapLocation?.lat ?? null;
+    const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : mapLocation?.lng ?? null;
     if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) { setError('Location not available'); return; }
     setStep('searching');
     setError('');
     try {
-      const result = await api.findBusinesses(q, lat, lng);
+      const result = clientUser
+        ? await api.findBusinesses(q, lat, lng)
+        : await api.findPublicBusinesses(q, lat, lng);
       setBusinesses(result.businesses);
       setSearchQuery(result.query);
       onMarkersChange?.(result.businesses.map((b: api.Business) => ({ lat: b.lat, lng: b.lng, label: `${b.name} (${b.distanceKm} km)`, color: '#6B9EFF' })));
@@ -268,7 +295,7 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
       setError(e.message || 'Search failed');
       setStep('confirm');
     }
-  }, [transcript, clientUser]);
+  }, [transcript, clientUser, mapLocation]);
 
   const reset = useCallback(() => {
     setStep('idle');
@@ -281,6 +308,10 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
   }, [onMarkersChange]);
 
   const handleBookBiz = useCallback(async (biz: api.Business) => {
+    if (!clientUser) {
+      setError('Sign in to book a service');
+      return;
+    }
     if (bookingBiz) return;
     setBookingBiz(biz.placeId);
     try {
@@ -293,8 +324,8 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
     setBookingBiz(null);
   }, [bookingBiz, transcript, searchQuery]);
 
-  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
-  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : mapLocation?.lat ?? null;
+  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : mapLocation?.lng ?? null;
   const hasLocation = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
 
   const handleGeocode = async () => {
@@ -302,14 +333,18 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
     setGeocoding(true);
     setGeocodeError('');
     try {
-      const data = await api.geocodeLocation(locationQuery.trim());
+      const data = clientUser
+        ? await api.geocodeLocation(locationQuery.trim())
+        : await api.geocodePublic(locationQuery.trim());
       if (data.results.length === 0) {
         setGeocodeError('No locations found. Try a suburb name or postcode.');
         setGeocoding(false);
         return;
       }
       const { latitude, longitude } = data.results[0];
-      await updateUserLocation(latitude, longitude);
+      if (clientUser) {
+        await updateUserLocation(latitude, longitude);
+      }
     } catch (e: any) {
       setGeocodeError(e.message || 'Location search failed');
     }
@@ -427,11 +462,22 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
                 style={styles.bizCard}
               >
                 {isBooked ? (
-                  <View style={{ alignItems: 'center', paddingVertical: 8 }}>
-                    <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: '#66BB6A', textAlign: 'center' }}>✓ Job created</Text>
-                    <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: 4 }}>
-                      We'll connect you with {bookedBiz[biz.placeId]}
-                    </Text>
+                  <View style={{ backgroundColor: 'rgba(76,175,80,0.08)', borderRadius: 12, padding: 16, borderWidth: 1, borderColor: 'rgba(76,175,80,0.2)' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <Text style={{ fontSize: 20 }}>✅</Text>
+                      <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: '#66BB6A' }}>Booked</Text>
+                    </View>
+                    <Text style={{ fontFamily: FONTS.bold, fontSize: 15, color: '#fff', marginBottom: 4 }}>{biz.name}</Text>
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>{biz.address}</Text>
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>Expected response: within 1 hour</Text>
+                    <Pressable
+                      onPress={() => setBookedBiz(prev => { const next = { ...prev }; delete next[biz.placeId]; return next; })}
+                      style={{ alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: 'rgba(239,83,80,0.12)', borderWidth: 1, borderColor: 'rgba(239,83,80,0.3)' }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel booking"
+                    >
+                      <Text style={{ fontFamily: FONTS.bold, fontSize: 13, color: '#EF5350' }}>Cancel</Text>
+                    </Pressable>
                   </View>
                 ) : (
                   <>
@@ -551,7 +597,7 @@ function JobsTab({ onSelectBusiness, onMarkersChange }: { onSelectBusiness?: (b:
 }
 
 // ── Fuel Tab ──
-function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card: api.FuelPriceCard) => void; onMarkersChange?: (markers: MapMarker[]) => void }) {
+function FuelTab({ onSelectStation, onMarkersChange, mapLocation }: { onSelectStation?: (card: api.FuelPriceCard) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
   const { user, updateUserLocation } = useAuth();
   const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
   const [summary, setSummary] = useState('');
@@ -561,9 +607,10 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
   const [locationQuery, setLocationQuery] = useState('');
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState('');
+  const [radius, setRadius] = useState(15);
   const clientUser = user as api.ClientUser | null;
-  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
-  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
+  const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : mapLocation?.lat ?? null;
+  const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : mapLocation?.lng ?? null;
   const hasLocation = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
   const pageVisible = usePageVisible();
 
@@ -574,7 +621,9 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
       try {
         setError('');
         setLoading(true);
-        const data = await api.getFuelPrices(lat!, lng!, 15);
+        const data = clientUser
+          ? await api.getFuelPrices(lat!, lng!, radius)
+          : await api.getPublicFuelPrices(lat!, lng!, radius);
         if (!cancelled) {
           setPrices(data.prices);
           setSummary(data.summary || '');
@@ -592,21 +641,25 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
     if (!pageVisible) return;
     const interval = setInterval(fetchPrices, 300000);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [hasLocation, lat, lng, retryCount, pageVisible]);
+  }, [hasLocation, lat, lng, retryCount, pageVisible, clientUser, radius]);
 
   const handleGeocode = async () => {
     if (!locationQuery.trim() || geocoding) return;
     setGeocoding(true);
     setGeocodeError('');
     try {
-      const data = await api.geocodeLocation(locationQuery.trim());
+      const data = clientUser
+        ? await api.geocodeLocation(locationQuery.trim())
+        : await api.geocodePublic(locationQuery.trim());
       if (data.results.length === 0) {
         setGeocodeError('No locations found. Try a suburb name or postcode.');
         setGeocoding(false);
         return;
       }
       const { latitude, longitude } = data.results[0];
-      await updateUserLocation(latitude, longitude);
+      if (clientUser) {
+        await updateUserLocation(latitude, longitude);
+      }
     } catch (e: any) {
       setGeocodeError(e.message || 'Location search failed');
     }
@@ -648,7 +701,8 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
   if (loading) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.fuelLoading}>Finding fuel prices near you…</Text>
+        <Spinner />
+        <Text style={[styles.fuelLoading, { marginTop: 12 }]}>Finding fuel prices near you…</Text>
       </View>
     );
   }
@@ -682,7 +736,28 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
           <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 20 }}>{summary}</Text>
         </View>
       ) : null}
-      <Text style={styles.fuelSubtitle}>Best prices within 15 km</Text>
+
+      {/* Radius selector */}
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 14, paddingHorizontal: 4 }}>
+        {[5, 15, 30, 50].map(r => (
+          <Pressable
+            key={r}
+            onPress={() => setRadius(r)}
+            style={{
+              paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16,
+              backgroundColor: radius === r ? '#388E3C' : 'rgba(255,255,255,0.08)',
+              borderWidth: 1, borderColor: radius === r ? '#388E3C' : 'rgba(255,255,255,0.12)',
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${r} kilometre radius`}
+            accessibilityState={{ selected: radius === r }}
+          >
+            <Text style={{ fontFamily: radius === r ? FONTS.bold : FONTS.regular, fontSize: 13, color: radius === r ? '#fff' : 'rgba(255,255,255,0.6)' }}>{r} km</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={styles.fuelSubtitle}>Best prices within {radius} km</Text>
       {prices.map((card) => (
         <Pressable
           key={card.fuelType}
@@ -717,6 +792,7 @@ function FuelTab({ onSelectStation, onMarkersChange }: { onSelectStation?: (card
 
 // ── Shop Tab — Gemini Product Search ──
 function ShopTab() {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<api.ProductResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -729,7 +805,9 @@ function ShopTab() {
     setError('');
     setSearched(true);
     try {
-      const data = await api.searchProducts(query.trim());
+      const data = user
+        ? await api.searchProducts(query.trim())
+        : await api.searchPublicProducts(query.trim());
       setResults(data.results);
     } catch (e: any) {
       setError(e.message || 'Search failed');
@@ -744,7 +822,8 @@ function ShopTab() {
 
       {loading && (
         <View style={styles.voiceSection}>
-          <Text style={styles.fuelLoading}>Searching for the best prices…</Text>
+          <Spinner />
+          <Text style={[styles.fuelLoading, { marginTop: 12 }]}>Searching for the best prices…</Text>
         </View>
       )}
 
@@ -815,11 +894,13 @@ function ShopTab() {
 
 // ── Track Tab — Saved/Favorite Items ──
 function TrackTab() {
+  const { user } = useAuth();
   const [items, setItems] = useState<api.SavedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!user) { setLoading(false); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -831,11 +912,19 @@ function TrackTab() {
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [user]);
 
   const handleRemove = async (id: string) => {
     if (Platform.OS === 'web') {
       if (!window.confirm('Remove this saved item?')) return;
+    } else {
+      const confirmed = await new Promise<boolean>(resolve => {
+        Alert.alert('Remove item', 'Remove this saved item?', [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Remove', style: 'destructive', onPress: () => resolve(true) },
+        ]);
+      });
+      if (!confirmed) return;
     }
     try {
       await api.removeFavorite(id);
@@ -843,10 +932,21 @@ function TrackTab() {
     } catch {}
   };
 
+  if (!user) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.placeholderEmoji}>🔒</Text>
+        <Text style={styles.voiceTitle}>Sign in to save items</Text>
+        <Text style={styles.voiceHint}>Save fuel stations, products, and businesses to track them here.</Text>
+      </View>
+    );
+  }
+
   if (loading) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.fuelLoading}>Loading your saved items…</Text>
+        <Spinner />
+        <Text style={[styles.fuelLoading, { marginTop: 12 }]}>Loading your saved items…</Text>
       </View>
     );
   }
@@ -949,11 +1049,22 @@ function TrackTab() {
 function ProfileTab() {
   const auth = useAuth();
   const clientUser = auth.user as api.ClientUser | null;
-  const initial = clientUser?.first_name?.charAt(0)?.toUpperCase() || '?';
 
-  const [firstName, setFirstName] = useState(clientUser?.first_name || '');
-  const [lastName, setLastName] = useState(clientUser?.last_name || '');
-  const [phone, setPhone] = useState(clientUser?.phone || '');
+  if (!clientUser) {
+    return (
+      <View style={styles.placeholderContainer}>
+        <Text style={styles.placeholderEmoji}>🔒</Text>
+        <Text style={styles.voiceTitle}>Sign in to view your profile</Text>
+        <Text style={styles.voiceHint}>Create an account to manage your profile, address, and preferences.</Text>
+      </View>
+    );
+  }
+
+  const initial = clientUser.first_name?.charAt(0)?.toUpperCase() || '?';
+
+  const [firstName, setFirstName] = useState(clientUser.first_name || '');
+  const [lastName, setLastName] = useState(clientUser.last_name || '');
+  const [phone, setPhone] = useState(clientUser.phone || '');
   const [locationQuery, setLocationQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
@@ -961,9 +1072,9 @@ function ProfileTab() {
   const [geocodeMsg, setGeocodeMsg] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const dirty = firstName !== (clientUser?.first_name || '') ||
-    lastName !== (clientUser?.last_name || '') ||
-    phone !== (clientUser?.phone || '');
+  const dirty = firstName !== (clientUser.first_name || '') ||
+    lastName !== (clientUser.last_name || '') ||
+    phone !== (clientUser.phone || '');
 
   const handleSave = async () => {
     if (!dirty || saving) return;
@@ -1008,6 +1119,14 @@ function ProfileTab() {
   const handleDelete = async () => {
     if (Platform.OS === 'web') {
       if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
+    } else {
+      const confirmed = await new Promise<boolean>(resolve => {
+        Alert.alert('Delete account', 'Are you sure? This cannot be undone.', [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
+        ]);
+      });
+      if (!confirmed) return;
     }
     setDeleting(true);
     try {
@@ -1070,13 +1189,18 @@ function ProfileTab() {
         {dirty && (
           <Pressable
             onPress={handleSave}
-            style={[styles.saveBtn, saving && { opacity: 0.5 }]}
-            disabled={saving}
+            style={[styles.saveBtn, (!dirty || saving) && { opacity: 0.4 }]}
+            disabled={!dirty || saving}
             accessibilityRole="button"
             accessibilityLabel="Save profile changes"
           >
             <Text style={styles.saveBtnText}>{saving ? 'Saving…' : 'Save changes'}</Text>
           </Pressable>
+        )}
+        {!dirty && (
+          <View style={[styles.saveBtn, { opacity: 0.3 }]}>
+            <Text style={styles.saveBtnText}>Save changes</Text>
+          </View>
         )}
         {saveMsg ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: saveMsg === 'Saved' ? '#66BB6A' : '#EF5350', textAlign: 'center' }}>{saveMsg}</Text> : null}
       </View>
@@ -1146,8 +1270,10 @@ function ProfileTab() {
 
 import { MapMarker } from './Screen2Map';
 
-export default function ClientDashboard({ onMarkersChange }: { onMarkersChange?: (markers: MapMarker[]) => void }) {
+export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
   const auth = useAuth();
+  const [signInVisible, setSignInVisible] = useState(false);
+  const [signInMessage, setSignInMessage] = useState('');
   const [activeTab, setActiveTab] = useState<TabName | null>(null);
   const [showWelcome, setShowWelcome] = useState(() => {
     try { return typeof localStorage !== 'undefined' && !localStorage.getItem('asap_welcome_seen'); } catch { return false; }
@@ -1209,6 +1335,12 @@ export default function ClientDashboard({ onMarkersChange }: { onMarkersChange?:
 
   const openTab = (tab: TabName) => {
     if (animatingRef.current) return;
+    // Gate auth-required tabs
+    if (!auth.user && (tab === 'Track' || tab === 'Profile')) {
+      setSignInMessage(tab === 'Track' ? 'Sign in to save and track items' : 'Sign in to view your profile');
+      setSignInVisible(true);
+      return;
+    }
     animatingRef.current = true;
     if (activeTab === tab) {
       closePanel();
@@ -1302,8 +1434,8 @@ export default function ClientDashboard({ onMarkersChange }: { onMarkersChange?:
           </View>
           {/* Tab Content */}
           <View style={styles.tabContent}>
-            {activeTab === 'Jobs' && <JobsTab onMarkersChange={onMarkersChange} />}
-            {activeTab === 'Fuel' && <FuelTab onMarkersChange={onMarkersChange} />}
+            {activeTab === 'Jobs' && <JobsTab onMarkersChange={onMarkersChange} mapLocation={mapLocation} />}
+            {activeTab === 'Fuel' && <FuelTab onMarkersChange={onMarkersChange} mapLocation={mapLocation} />}
             {activeTab === 'Shop' && <ShopTab />}
             {activeTab === 'Track' && <TrackTab />}
             {activeTab === 'Profile' && <ProfileTab />}
@@ -1400,6 +1532,13 @@ export default function ClientDashboard({ onMarkersChange }: { onMarkersChange?:
           </View>
         </Animated.View>
       )}
+
+      {/* Sign-in modal for auth-gated actions */}
+      <SignInModal
+        visible={signInVisible}
+        onClose={() => setSignInVisible(false)}
+        message={signInMessage}
+      />
     </Animated.View>
   );
 }

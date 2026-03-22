@@ -259,7 +259,37 @@ export default function HomeScreen() {
   }, [translateY]);
 
   const handleHelpPress = () => {
+    // Skip sign-in — go directly to map + tabs for anonymous browsing
     animateToScreen('intake', -viewportHeight);
+    intakeFade.setValue(0); // Hide the SupportIntake overlay
+    setMapBlurVisible(true);
+
+    // Request browser geolocation
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setMapLocation(loc);
+          setMapZoom(15);
+          setMapTilt(45);
+          setMapBlurVisible(false);
+          setShowClientTabs(true);
+          locationGateCompleteRef.current = true;
+        },
+        () => {
+          // Denied — proceed without location (degraded mode)
+          setMapBlurVisible(false);
+          setShowClientTabs(true);
+          locationGateCompleteRef.current = true;
+        },
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+    } else {
+      // No geolocation API — proceed without
+      setMapBlurVisible(false);
+      setShowClientTabs(true);
+      locationGateCompleteRef.current = true;
+    }
   };
 
   const handleIntakeComplete = (location?: { lat: number; lng: number } | null) => {
@@ -482,7 +512,7 @@ export default function HomeScreen() {
               </Animated.View>
               {showClientTabs && (
                 <View style={{ position: 'absolute' as any, inset: 0, zIndex: 2 }}>
-                  <ClientDashboard onMarkersChange={setMapMarkers} />
+                  <ClientDashboard onMarkersChange={setMapMarkers} mapLocation={mapLocation} />
                 </View>
               )}
               {returningLocationPrompt && (
