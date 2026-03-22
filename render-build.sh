@@ -9,7 +9,7 @@ npx expo export --platform web
 
 echo "=== Installing server dependencies ==="
 cd server
-npm install --include=dev
+npm ci
 
 echo "=== Building server ==="
 npm run build
@@ -20,18 +20,28 @@ if [ -n "$DATABASE_URL" ]; then
   const { Pool } = require('pg');
   const fs = require('fs');
   const path = require('path');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: true } });
   const dir = path.join(__dirname, 'src', 'db', 'migrations');
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
   (async () => {
-    await pool.query('CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())');
+    await pool.query('CREATE TABLE IF NOT EXISTS applied_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())');
     for (const file of files) {
-      const { rows } = await pool.query('SELECT 1 FROM _migrations WHERE name = \$1', [file]);
+      const { rows } = await pool.query('SELECT 1 FROM applied_migrations WHERE filename = \$1', [file]);
       if (rows.length === 0) {
         const sql = fs.readFileSync(path.join(dir, file), 'utf-8');
-        await pool.query(sql);
-        await pool.query('INSERT INTO _migrations (name) VALUES (\$1)', [file]);
-        console.log('Applied: ' + file);
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query(sql);
+          await client.query('INSERT INTO applied_migrations (filename) VALUES (\$1)', [file]);
+          await client.query('COMMIT');
+          console.log('Applied: ' + file);
+        } catch (err) {
+          await client.query('ROLLBACK');
+          throw err;
+        } finally {
+          client.release();
+        }
       } else {
         console.log('Skipped (already applied): ' + file);
       }

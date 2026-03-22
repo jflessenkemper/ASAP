@@ -3,6 +3,9 @@
     "name": "ASAP",
     "slug": "ASAP",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "scheme": "asap",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,9 +15,18 @@
       "resizeMode": "contain",
       "backgroundColor": "#212121"
     },
+    "updates": {
+      "url": "https://u.expo.dev/your-project-id"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.asap.app"
+      "bundleIdentifier": "com.asap.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "ASAP uses your location to find nearby services and show them on the map.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "ASAP uses your location to track jobs in progress and provide accurate ETAs.",
+        "NSCameraUsageDescription": "ASAP needs camera access so you can take photos for job submissions.",
+        "NSPhotoLibraryUsageDescription": "ASAP needs photo library access so you can upload images for jobs."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,7 +35,13 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.asap.app"
+      "package": "com.asap.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -33,7 +51,20 @@
       "expo-router",
       "expo-font",
       "expo-sqlite",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "ASAP uses your location to track jobs in progress and provide accurate ETAs."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "ASAP needs camera access so you can take photos for job submissions.",
+          "photosPermission": "ASAP needs photo library access so you can upload images for jobs."
+        }
+      ]
     ]
   }
 }

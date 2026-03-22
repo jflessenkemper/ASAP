@@ -1,4 +1,4 @@
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && /^http:\/\/localhost:\d+$/.test(window.location?.origin || '') ? 'http://localhost:3001' : '');
+export const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'undefined' && /^http:\/\/localhost:\d+$/.test(window.location?.origin || '') ? 'http://localhost:3001' : '');
 
 const FETCH_TIMEOUT_MS = 15000;
 
@@ -251,12 +251,14 @@ export function createJob(description: string) {
   });
 }
 
-export function getClientJobs() {
-  return request<Job[]>('/api/jobs/client');
+export async function getClientJobs(limit = 50, offset = 0) {
+  const { jobs } = await request<{ jobs: Job[] }>(`/api/jobs/client?limit=${limit}&offset=${offset}`);
+  return jobs;
 }
 
-export function getEmployeeJobs() {
-  return request<Job[]>('/api/jobs/employee');
+export async function getEmployeeJobs(limit = 50, offset = 0) {
+  const { jobs } = await request<{ jobs: Job[] }>(`/api/jobs/employee?limit=${limit}&offset=${offset}`);
+  return jobs;
 }
 
 export function getJob(id: string) {
@@ -280,8 +282,9 @@ export function uploadJobPhoto(jobId: string, file: File | Blob, caption?: strin
   });
 }
 
-export function getJobPhotos(jobId: string) {
-  return request<JobPhoto[]>(`/api/jobs/${encodeURIComponent(jobId)}/photos`);
+export async function getJobPhotos(jobId: string) {
+  const { photos } = await request<{ photos: JobPhoto[] }>(`/api/jobs/${encodeURIComponent(jobId)}/photos`);
+  return photos;
 }
 
 export function startTimer(jobId: string) {
@@ -309,8 +312,9 @@ export function addTimelineEntry(jobId: string, description: string, event_type?
   });
 }
 
-export function getTimeline(jobId: string) {
-  return request<TimelineEntry[]>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`);
+export async function getTimeline(jobId: string) {
+  const { timeline } = await request<{ timeline: TimelineEntry[] }>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`);
+  return timeline;
 }
 
 export function transcribeAudio(audioBlob: Blob) {

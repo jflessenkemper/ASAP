@@ -37,6 +37,10 @@ function GlassContent({ label, pressed }: { label: string; pressed: boolean }) {
           .dive-in-wrap.pressed {
             box-shadow: 0 0 10px rgba(200, 200, 200, 0.2), 0 0 20px rgba(200, 200, 200, 0.08);
           }
+          .dive-in-wrap:focus-within {
+            outline: 2px solid #6B9EFF;
+            outline-offset: 2px;
+          }
           .dive-in-wrap::after {
             content: '';
             position: absolute;
@@ -111,7 +115,7 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: FONTS.regular,
     fontSize: 18,
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: 'rgba(255, 255, 255, 0.95)',
     letterSpacing: 2,
     textAlign: 'center',
   },

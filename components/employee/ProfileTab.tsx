@@ -81,7 +81,7 @@ export default function ProfileTab() {
 
   const handleUpdateRate = async () => {
     const num = parseFloat(rate);
-    if (isNaN(num) || num <= 0) { setMessage('Enter a valid rate'); return; }
+    if (isNaN(num) || num <= 0) { setMessage('Please enter a valid rate'); return; }
     try {
       await api.updateRate(num);
       setMessage('Rate updated!');
@@ -89,7 +89,7 @@ export default function ProfileTab() {
   };
 
   const handleChangePassword = async () => {
-    if (!currentPw || !newPw) { setMessage('Both passwords required'); return; }
+    if (!currentPw || !newPw) { setMessage('Both current and new passwords are required'); return; }
     try {
       await api.changePassword(currentPw, newPw);
       setMessage('Password changed!');
@@ -141,8 +141,8 @@ export default function ProfileTab() {
           <View style={[styles.xpBarFill, { width: `${Math.min(xpProgress * 100, 100)}%` as any }]} />
         </View>
         <View style={styles.levelFooter}>
-          <Text style={styles.metaText}>Total XP: {totalMinutes} min</Text>
-          <Text style={styles.metaText}>Tax Rate: {taxRate.toFixed(1)}%</Text>
+          <Text style={styles.metaText}>Total XP: {totalMinutes} minutes</Text>
+          <Text style={styles.metaText}>Tax rate: {taxRate.toFixed(1)}%</Text>
         </View>
       </View>
 
@@ -154,7 +154,7 @@ export default function ProfileTab() {
           onChangeText={setBio}
           multiline
           numberOfLines={3}
-          placeholder="Tell clients about yourself..."
+            placeholder="Tell clients about yourself…"
           placeholderTextColor="rgba(255,255,255,0.4)"
           style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
           accessibilityLabel="Bio"

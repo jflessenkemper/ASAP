@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert, Platform } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../../constants/theme';
 import * as api from '../../services/api';
+import usePageVisible from '../../hooks/usePageVisible';
 
 const showAlert = (msg: string) => {
   if (Platform.OS === 'web') {
@@ -72,7 +73,7 @@ function Timer({ job, onRefresh }: { job: api.Job; onRefresh: () => void }) {
   };
 
   const handleStop = async () => {
-    showConfirm('Complete this job? This will finalize the cost.', async () => {
+    showConfirm('Complete this job? The final cost will be locked in.', async () => {
       try {
         if (intervalRef.current) clearInterval(intervalRef.current);
         setRunning(false);
@@ -157,7 +158,7 @@ function Timer({ job, onRefresh }: { job: api.Job; onRefresh: () => void }) {
           <TextInput
             value={note}
             onChangeText={setNote}
-            placeholder="Add a note..."
+            placeholder="Add a note…"
             placeholderTextColor="rgba(255,255,255,0.3)"
             style={styles.noteTextInput}
             onSubmitEditing={handleAddNote}
@@ -191,7 +192,7 @@ export default function JobsTab() {
         if (updated) setSelectedJob(updated);
       }
     } catch (err: any) {
-      setFetchError(err.message || 'Failed to load jobs');
+      setFetchError(err.message || 'Couldn\u2019t load jobs. Pull down to retry.');
     }
   }, [selectedJob?.id]);
 
@@ -206,9 +207,15 @@ export default function JobsTab() {
 
   useEffect(() => {
     fetchJobsRef.current();
+  }, []);
+
+  // Polling: pause when page is hidden
+  const pageVisible = usePageVisible();
+  useEffect(() => {
+    if (!pageVisible) return;
     const interval = setInterval(() => fetchJobsRef.current(), 15000);
     return () => clearInterval(interval);
-  }, []);
+  }, [pageVisible]);
 
   const openJob = async (job: api.Job) => {
     setSelectedJob(job);
@@ -352,7 +359,7 @@ export default function JobsTab() {
 
       <Text style={styles.sectionTitle} accessibilityRole="header">Active Jobs</Text>
       {activeJobs.length === 0 && (
-        <Text style={styles.emptyText}>No active jobs</Text>
+        <Text style={styles.emptyText}>No active jobs right now</Text>
       )}
       {activeJobs.map(job => (
         <Pressable key={job.id} onPress={() => openJob(job)} style={styles.card} accessibilityRole="button" accessibilityLabel={(job.description || '').slice(0, 80)} accessibilityHint="Opens job details">

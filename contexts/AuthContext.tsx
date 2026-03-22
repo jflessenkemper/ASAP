@@ -28,15 +28,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token: null,
   });
 
-  // DEV: Reset user session on every app restart to test new-user experience
+  // On mount: try to restore existing session via cookie / stored token
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try { await api.logout(); } catch {}
-      api.setToken(null);
-      try { localStorage.removeItem('asap_visited'); } catch {}
-      if (!cancelled) {
-        setState({ isLoading: false, userType: null, user: null, token: null });
+      if (__DEV__) {
+        // DEV only: reset session to test new-user experience
+        try { await api.logout(); } catch {}
+        api.setToken(null);
+        try { localStorage.removeItem('asap_visited'); } catch {}
+        if (!cancelled) {
+          setState({ isLoading: false, userType: null, user: null, token: null });
+        }
+        return;
+      }
+      // Production: restore session if valid cookie/token exists
+      try {
+        const me = await api.getMe();
+        if (!cancelled) {
+          setState({ isLoading: false, userType: me.userType, user: me.user, token: api.loadToken() });
+        }
+      } catch {
+        // No valid session — show hero
+        api.setToken(null);
+        if (!cancelled) {
+          setState({ isLoading: false, userType: null, user: null, token: null });
+        }
       }
     })();
     return () => { cancelled = true; };

@@ -1,25 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { COLORS, FONTS } from '../../constants/theme';
+import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
+import usePageVisible from '../../hooks/usePageVisible';
 
 // Module-level tracking to prevent duplicate Google Maps script loads
 let googleMapsLoadPromise: Promise<void> | null = null;
-
-const DARK_MAP_STYLE = [
-  { elementType: 'geometry', stylers: [{ color: '#212121' }] },
-  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#757575' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#212121' }] },
-  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#757575' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#2a2a2a' }] },
-  { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#2c2c2c' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#212121' }] },
-  { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#3c3c3c' }] },
-  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#2f2f2f' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#000000' }] },
-  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3d3d3d' }] },
-];
 
 const STATUS_MARKER_COLORS: Record<string, string> = {
   pending: '#FF9800',
@@ -33,14 +19,24 @@ export default function MapTab() {
   const markersRef = useRef<any[]>([]);
   const [jobs, setJobs] = useState<api.Job[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const pageVisible = usePageVisible();
 
   useEffect(() => {
     loadMap();
     fetchJobs();
+  }, []);
+
+  // Polling: pause when page is hidden, resume when visible
+  useEffect(() => {
+    if (!pageVisible) return;
+    fetchJobs();
     const interval = setInterval(fetchJobs, 30000);
+    return () => clearInterval(interval);
+  }, [pageVisible]);
+
+  // Clean up map instance on unmount
+  useEffect(() => {
     return () => {
-      clearInterval(interval);
-      // Clean up map instance on unmount
       markersRef.current.forEach(m => m.setMap(null));
       markersRef.current = [];
       mapInstanceRef.current = null;
@@ -58,7 +54,7 @@ export default function MapTab() {
       const data = await api.getEmployeeJobs();
       setJobs(data.filter(j => !['completed', 'cancelled'].includes(j.status)));
     } catch (err: any) {
-      setError(err.message || 'Failed to load jobs');
+      setError(err.message || 'Couldn\u2019t load jobs');
     }
   };
 
@@ -84,14 +80,14 @@ export default function MapTab() {
         script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
         script.async = true;
         script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Failed to load Google Maps'));
+        script.onerror = () => reject(new Error('Couldn\u2019t load Google Maps'));
         document.head.appendChild(script);
       });
     }
 
     googleMapsLoadPromise
       .then(() => initMap())
-      .catch(() => setError('Failed to load Google Maps'));
+      .catch(() => setError('Couldn\u2019t load Google Maps'));
   };
 
   const initMap = () => {

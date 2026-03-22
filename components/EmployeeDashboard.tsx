@@ -43,8 +43,8 @@ export default function EmployeeDashboard() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">ASAP</Text>
-        <Pressable onPress={auth.logout} style={styles.logoutBtn} accessibilityRole="button" accessibilityLabel="Logout">
-          <Text style={styles.logoutText}>Logout</Text>
+        <Pressable onPress={auth.logout} style={styles.logoutBtn} accessibilityRole="button" accessibilityLabel="Log out">
+          <Text style={styles.logoutText}>Log out</Text>
         </Pressable>
       </View>
 

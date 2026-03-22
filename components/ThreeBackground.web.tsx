@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import * as THREE from 'three';
+// Three.js is dynamically imported inside useEffect to keep it out of the initial bundle (~640KB)
 
 const MAX_RIPPLES = 5;
 
@@ -182,33 +182,22 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const frameIdRef = useRef<number>(0);
-  const clockRef = useRef<THREE.Clock | null>(null);
-  const renderRef = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; uniforms: any } | null>(null);
+  const clockRef = useRef<any>(null);
+  const renderRef = useRef<{ renderer: any; scene: any; camera: any; uniforms: any } | null>(null);
 
   // Lightweight resize handler — just update renderer + camera, no full re-init
-  useEffect(() => {
-    const onResize = () => {
-      if (!renderRef.current) return;
-      const { renderer, camera } = renderRef.current;
-      const container = containerRef.current as unknown as HTMLDivElement;
-      if (!container || !(container instanceof HTMLElement)) return;
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      if (width === 0 || height === 0) return;
-      renderer.setSize(width, height);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    };
-    window.addEventListener('resize', onResize);
-    return () => {
-      window.removeEventListener('resize', onResize);
-    };
-  }, []);
+  // (main setup useEffect also adds one, so this is removed to avoid duplicates)
 
   useEffect(() => {
+    let cancelled = false;
+
     // Access the underlying DOM node from the RN Web View
     const container = containerRef.current as unknown as HTMLDivElement;
     if (!container) return;
+
+    // Dynamic import keeps Three.js (~640KB) out of the initial bundle
+    import('three').then((THREE) => {
+    if (cancelled) return;
 
     // Create canvas
     const canvas = document.createElement('canvas');
@@ -317,14 +306,11 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
       ausUniforms.uAusOffset.value.set(0, offsetY, 0);
     };
 
-    // Load the detailed SVG, recolor paths to grey, render to canvas, use as texture
-    fetch('/australia.svg')
+    // Load the pre-processed grey SVG (built by scripts/process-australia-svg.js)
+    fetch('/australia-grey.svg')
       .then(r => r.text())
       .then(svgText => {
-        const recolored = svgText
-          .replace(/fill="[^"]*"/g, 'fill="#888888"')
-          .replace(/stroke="[^"]*"/g, 'stroke="none"');
-        const blob = new Blob([recolored], { type: 'image/svg+xml' });
+        const blob = new Blob([svgText], { type: 'image/svg+xml' });
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
@@ -405,8 +391,11 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
 
     let firstFrame = true;
     const animate = () => {
-      frameIdRef.current = requestAnimationFrame(animate);
-      if (pausedRef.current && !firstFrame) return;
+      if (pausedRef.current && !firstFrame) {
+        // Don't schedule another frame — resume() will restart
+        frameIdRef.current = 0;
+        return;
+      }
       uniforms.uTime.value = prefersReduced ? 0 : clock.getElapsedTime();
       renderer.render(scene, camera);
       if (firstFrame) {
@@ -414,6 +403,7 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
         onReadyRef.current?.();
         if (prefersReduced) return; // Render once then stop
       }
+      frameIdRef.current = requestAnimationFrame(animate);
     };
     animate();
 
@@ -433,10 +423,29 @@ export default function ThreeBackground({ onReady, paused = false }: ThreeBackgr
       }
     };
 
+    }); // end import('three').then()
+
     return () => {
+      cancelled = true;
       cleanupRef.current?.();
     };
   }, []);
+
+  // Resume the animation loop when unpaused
+  useEffect(() => {
+    if (!paused && renderRef.current && frameIdRef.current === 0) {
+      const { renderer, scene, camera, uniforms } = renderRef.current;
+      const clock = clockRef.current;
+      if (!clock) return;
+      const animate = () => {
+        if (pausedRef.current) { frameIdRef.current = 0; return; }
+        uniforms.uTime.value = clock.getElapsedTime();
+        renderer.render(scene, camera);
+        frameIdRef.current = requestAnimationFrame(animate);
+      };
+      frameIdRef.current = requestAnimationFrame(animate);
+    }
+  }, [paused]);
 
   return (
     <View

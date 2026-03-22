@@ -16,7 +16,7 @@ export default function EarningsTab() {
       const data = await api.getEarnings();
       setEarnings(data);
     } catch (err: any) {
-      setError(err.message || 'Failed to load earnings');
+      setError(err.message || 'Couldn\u2019t load your earnings. Please try again.');
     }
   };
 
@@ -31,7 +31,7 @@ export default function EarningsTab() {
   if (!earnings) {
     return (
       <View style={styles.center}>
-        <Text style={styles.loadingText} accessibilityRole="text" aria-live="polite">Loading...</Text>
+        <Text style={styles.loadingText} accessibilityRole="text" aria-live="polite">Loading your earnings…</Text>
       </View>
     );
   }
@@ -43,7 +43,7 @@ export default function EarningsTab() {
       {/* Tax info */}
       <View style={styles.taxBanner}>
         <Text style={styles.taxLabel}>Level {earnings.level ?? 0}</Text>
-        <Text style={styles.taxRate}>Tax Rate: {(earnings.tax_rate_percent ?? 25).toFixed(1)}%</Text>
+        <Text style={styles.taxRate}>Tax rate: {(earnings.tax_rate_percent ?? 25).toFixed(1)}%</Text>
       </View>
 
       {/* All-time summary */}

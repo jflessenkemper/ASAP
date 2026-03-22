@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "scripts": {
+    "prebuild:assets": "node scripts/process-australia-svg.js",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

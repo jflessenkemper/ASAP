@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Animated, Pressable, ScrollView, TextInput, use
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
+import usePageVisible from '../hooks/usePageVisible';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: '#FF9800',
@@ -53,7 +54,7 @@ function TimelineView({ timeline }: { timeline: api.TimelineEntry[] }) {
 type TabName = 'Jobs' | 'Fuel' | 'Shop' | 'Track' | 'Profile';
 
 function TabIcon({ name, active }: { name: TabName; active: boolean }) {
-  const color = active ? '#fff' : 'rgba(255,255,255,0.5)';
+  const color = active ? '#fff' : 'rgba(255,255,255,0.62)';
   const glow = active ? 'drop-shadow(0 0 6px rgba(56,142,60,0.6))' : 'none';
   const svgStyle = { width: 22, height: 22, filter: glow } as any;
   switch (name) {
@@ -118,7 +119,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
         setSavedId(result.id);
       }
     } catch (e: any) {
-      setError(saved ? 'Failed to unsave' : 'Failed to save');
+      setError(saved ? 'Couldn\u2019t remove. Try again.' : 'Couldn\u2019t save. Try again.');
       setTimeout(() => setError(''), 2000);
     }
     setSaving(false);
@@ -128,9 +129,9 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
     <View style={{ alignItems: 'center' }}>
       <Pressable
         onPress={handleToggle}
-        style={{ padding: 8, opacity: saving ? 0.5 : 1 }}
+        style={{ padding: 12, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: saving ? 0.5 : 1 }}
         accessibilityRole="button"
-        accessibilityLabel={saved ? 'Remove from favorites' : 'Save to favorites'}
+        accessibilityLabel={saved ? 'Remove from favourites' : 'Save to favourites'}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill={saved ? '#66BB6A' : 'none'} stroke={saved ? '#66BB6A' : 'rgba(255,255,255,0.5)'} strokeWidth="2">
           <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
@@ -164,12 +165,18 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
   const [jobTimelines, setJobTimelines] = useState<Record<string, api.TimelineEntry[]>>({});
   const [showJobs, setShowJobs] = useState(false);
   const [jobsError, setJobsError] = useState('');
+  const pageVisible = usePageVisible();
 
   useEffect(() => {
     fetchJobs();
+  }, []);
+
+  // Polling: pause when page is hidden
+  useEffect(() => {
+    if (!pageVisible) return;
     const interval = setInterval(fetchJobs, 300000);
     return () => clearInterval(interval);
-  }, []);
+  }, [pageVisible]);
 
   const fetchJobs = async () => {
     try {
@@ -177,7 +184,7 @@ function JobsTab({ onSelectBusiness }: { onSelectBusiness?: (b: api.Business) =>
       setJobs(data);
       setJobsError('');
     } catch (e: any) {
-      setJobsError(e.message || 'Failed to load jobs');
+      setJobsError(e.message || 'Couldn\u2019t load your jobs. Pull down to retry.');
     }
   };
 
@@ -497,6 +504,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
   const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : null;
   const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : null;
   const hasLocation = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
+  const pageVisible = usePageVisible();
 
   useEffect(() => {
     if (!hasLocation) { setLoading(true); return; }
@@ -508,14 +516,15 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
         const data = await api.getFuelPrices(lat!, lng!, 15);
         if (!cancelled) setPrices(data.prices);
       } catch (e: any) {
-        if (!cancelled) setError(e.message || 'Failed to load fuel prices');
+        if (!cancelled) setError(e.message || 'Couldn\u2019t load fuel prices. Check your connection and try again.');
       }
       if (!cancelled) setLoading(false);
     };
     fetchPrices();
+    if (!pageVisible) return;
     const interval = setInterval(fetchPrices, 300000);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [hasLocation, lat, lng, retryCount]);
+  }, [hasLocation, lat, lng, retryCount, pageVisible]);
 
   const handleGeocode = async () => {
     if (!locationQuery.trim() || geocoding) return;
@@ -571,7 +580,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
   if (loading) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.fuelLoading}>Loading fuel prices…</Text>
+        <Text style={styles.fuelLoading}>Finding fuel prices near you…</Text>
       </View>
     );
   }
@@ -592,7 +601,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
     return (
       <View style={styles.placeholderContainer}>
         <Text style={styles.placeholderEmoji} aria-hidden={true}>⛽</Text>
-        <Text style={styles.emptyText}>No fuel prices found nearby</Text>
+        <Text style={styles.emptyText}>No fuel prices found nearby. Try a different location.</Text>
       </View>
     );
   }
@@ -625,7 +634,7 @@ function FuelTab({ onSelectStation }: { onSelectStation?: (card: api.FuelPriceCa
             <Text style={styles.fuelAddress} numberOfLines={1}>{card.stationAddress}</Text>
             <Text style={styles.fuelDist}>{card.distanceKm} km</Text>
           </View>
-          <Text style={{ fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 6, textAlign: 'right' }}>Tap for directions →</Text>
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.58)', marginTop: 6, textAlign: 'right' }}>Tap for directions →</Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -676,13 +685,13 @@ function ShopTab() {
 
       {loading && (
         <View style={styles.voiceSection}>
-          <Text style={styles.fuelLoading}>Searching best prices…</Text>
+          <Text style={styles.fuelLoading}>Searching for the best prices…</Text>
         </View>
       )}
 
       {!loading && searched && results.length === 0 && (
         <View style={styles.placeholderContainer}>
-          <Text style={styles.emptyText}>No results found</Text>
+          <Text style={styles.emptyText}>No results found. Try a different search term.</Text>
         </View>
       )}
 
@@ -722,7 +731,7 @@ function TrackTab() {
         const data = await api.getFavorites();
         if (!cancelled) setItems(data.items);
       } catch (e: any) {
-        if (!cancelled) setError(e.message || 'Failed to load saved items');
+        if (!cancelled) setError(e.message || 'Couldn\u2019t load your saved items. Please try again.');
       }
       if (!cancelled) setLoading(false);
     })();
@@ -742,7 +751,7 @@ function TrackTab() {
   if (loading) {
     return (
       <View style={styles.placeholderContainer}>
-        <Text style={styles.fuelLoading}>Loading saved items…</Text>
+        <Text style={styles.fuelLoading}>Loading your saved items…</Text>
       </View>
     );
   }
@@ -759,8 +768,8 @@ function TrackTab() {
     return (
       <View style={styles.placeholderContainer}>
         <Text style={styles.placeholderEmoji} aria-hidden={true}>🔖</Text>
-        <Text style={styles.placeholderTitle}>No saved items</Text>
-        <Text style={styles.placeholderText}>Tap the bookmark icon on Fuel, Shop, or Jobs cards to save them here</Text>
+        <Text style={styles.placeholderTitle}>No saved items yet</Text>
+        <Text style={styles.placeholderText}>Bookmark fuel stations, products, or businesses to see them here</Text>
       </View>
     );
   }
@@ -778,7 +787,7 @@ function TrackTab() {
             const card = item.item_data as api.FuelPriceCard;
             return (
               <View key={item.id} style={styles.fuelCard}>
-                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove from favourites">
                   <Text style={styles.removeIcon}>✕</Text>
                 </Pressable>
                 <View style={styles.fuelCardHeader}>
@@ -802,7 +811,7 @@ function TrackTab() {
             const product = item.item_data as api.ProductResult;
             return (
               <View key={item.id} style={styles.shopCard}>
-                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove from favourites">
                   <Text style={styles.removeIcon}>✕</Text>
                 </Pressable>
                 <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
@@ -823,7 +832,7 @@ function TrackTab() {
             const biz = item.item_data as api.Business;
             return (
               <View key={item.id} style={styles.bizCard}>
-                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove saved item">
+                <Pressable onPress={() => handleRemove(item.id)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel="Remove from favourites">
                   <Text style={styles.removeIcon}>✕</Text>
                 </Pressable>
                 <View style={styles.bizCardHeader}>
@@ -867,7 +876,7 @@ function ProfileTab() {
         accessibilityRole="button"
         accessibilityLabel="Log out"
       >
-        <Text style={styles.logoutText}>Log Out</Text>
+        <Text style={styles.logoutText}>Log out</Text>
       </Pressable>
     </View>
   );
@@ -876,6 +885,10 @@ function ProfileTab() {
 export default function ClientDashboard() {
   const auth = useAuth();
   const [activeTab, setActiveTab] = useState<TabName | null>(null);
+  const [showWelcome, setShowWelcome] = useState(() => {
+    try { return typeof localStorage !== 'undefined' && !localStorage.getItem('asap_welcome_seen'); } catch { return false; }
+  });
+  const welcomeFade = useRef(new Animated.Value(0)).current;
   const fadeIn = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(0)).current;
   const animatingRef = useRef(false);
@@ -889,6 +902,28 @@ export default function ClientDashboard() {
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, []);
+
+  useEffect(() => {
+    if (showWelcome) {
+      welcomeFade.setValue(0);
+      Animated.timing(welcomeFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+    }
+  }, [showWelcome]);
+
+  const dismissWelcome = () => {
+    Animated.timing(welcomeFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+      setShowWelcome(false);
+      try { localStorage.setItem('asap_welcome_seen', '1'); } catch {}
+    });
+  };
+
+  // Escape key closes welcome overlay (WCAG 2.1.2)
+  useEffect(() => {
+    if (!showWelcome || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissWelcome(); };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [showWelcome]);
 
   const openTab = (tab: TabName) => {
     if (animatingRef.current) return;
@@ -1011,12 +1046,116 @@ export default function ClientDashboard() {
           })}
         </View>
       </View>
+
+      {/* ════ WELCOME OVERLAY ════ */}
+      {showWelcome && (
+        <Animated.View style={[styles.welcomeOverlay, { opacity: welcomeFade }]} pointerEvents="box-none">
+          <Pressable style={styles.welcomeBackdrop} onPress={dismissWelcome} accessibilityLabel="Close welcome overlay" />
+          <View style={styles.welcomeCard}>
+            <Text style={styles.welcomeTitle}>Welcome to ASAP</Text>
+            <View style={styles.welcomeFeatures}>
+              <View style={styles.welcomeFeature}>
+                <Text style={styles.welcomeEmoji}>⛽</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.welcomeFeatureTitle}>Fuel</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Compare fuel prices near you</Text>
+                </View>
+              </View>
+              <View style={styles.welcomeFeature}>
+                <Text style={styles.welcomeEmoji}>🔧</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.welcomeFeatureTitle}>Services</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Find trusted local tradies</Text>
+                </View>
+              </View>
+              <View style={styles.welcomeFeature}>
+                <Text style={styles.welcomeEmoji}>📦</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.welcomeFeatureTitle}>Shop</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Search & compare products</Text>
+                </View>
+              </View>
+            </View>
+            <Pressable style={styles.welcomeBtn} onPress={dismissWelcome} accessibilityRole="button">
+              <Text style={styles.welcomeBtnText}>Get started</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
+  welcomeOverlay: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    zIndex: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  welcomeBackdrop: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  welcomeCard: {
+    backgroundColor: 'rgba(30,30,30,0.95)',
+    borderRadius: 20,
+    padding: 28,
+    marginHorizontal: 24,
+    maxWidth: 400,
+    width: '100%',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  welcomeTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 24,
+    color: '#fff',
+    textAlign: 'center',
+    marginBottom: 24,
+    letterSpacing: 1,
+  },
+  welcomeFeatures: {
+    gap: 16,
+    marginBottom: 24,
+  },
+  welcomeFeature: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 12,
+    padding: 14,
+  },
+  welcomeEmoji: {
+    fontSize: 28,
+  },
+  welcomeFeatureTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 16,
+    color: '#fff',
+    marginBottom: 2,
+  },
+  welcomeFeatureDesc: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  welcomeBtn: {
+    backgroundColor: '#388E3C',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  welcomeBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 17,
+    color: '#fff',
+    letterSpacing: 1,
+  },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -1203,7 +1342,7 @@ const styles = StyleSheet.create({
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
   cardDate: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.7)' },
   cardCost: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text },
-  cardExpand: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 10, textAlign: 'center' },
+  cardExpand: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 10, textAlign: 'center' },
   sectionTitle: {
     fontFamily: FONTS.bold,
     fontSize: 22,
@@ -1232,7 +1371,7 @@ const styles = StyleSheet.create({
   },
   timelineContent: { flex: 1 },
   timelineDesc: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text },
-  timelineTime: { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
+  timelineTime: { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.58)', marginTop: 2 },
   timelinePhoto: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.accent, marginTop: 4 },
 
   // Placeholder
@@ -1243,7 +1382,7 @@ const styles = StyleSheet.create({
   },
   placeholderEmoji: { fontSize: 48, marginBottom: 16 },
   placeholderTitle: { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.text, marginBottom: 8 },
-  placeholderText: { fontFamily: FONTS.regular, fontSize: 16, color: 'rgba(255,255,255,0.4)' },
+  placeholderText: { fontFamily: FONTS.regular, fontSize: 16, color: 'rgba(255,255,255,0.58)' },
 
   // Fuel tab
   fuelSubtitle: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 12, textAlign: 'center' },
@@ -1264,13 +1403,13 @@ const styles = StyleSheet.create({
   fuelPrice: { fontFamily: FONTS.bold, fontSize: 22, color: '#66BB6A' },
   fuelStation: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginBottom: 6 },
   fuelCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fuelAddress: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', flex: 1, marginRight: 8 },
-  fuelDist: { fontFamily: FONTS.bold, fontSize: 13, color: 'rgba(255,255,255,0.6)' },
+  fuelAddress: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.58)', flex: 1, marginRight: 8 },
+  fuelDist: { fontFamily: FONTS.bold, fontSize: 13, color: 'rgba(255,255,255,0.7)' },
 
   // Voice / Jobs flow
   voiceSection: { alignItems: 'center', paddingVertical: 30 },
   voiceTitle: { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.text, marginBottom: 8, textAlign: 'center' },
-  voiceHint: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 24 },
+  voiceHint: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.62)', marginBottom: 24 },
   voiceError: { fontFamily: FONTS.regular, fontSize: 14, color: '#EF5350', marginTop: 12, textAlign: 'center' },
   micBtn: {
     width: 80, height: 80, borderRadius: 40,
@@ -1299,7 +1438,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14, marginTop: 16, borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.08)', alignItems: 'center',
   },
-  jobsToggleText: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.5)' },
+  jobsToggleText: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.62)' },
   newSearchBtn: {
     alignSelf: 'center', marginTop: 20, paddingHorizontal: 24, paddingVertical: 12,
     borderRadius: 12, backgroundColor: 'rgba(56,142,60,0.15)', borderWidth: 1,
@@ -1315,8 +1454,8 @@ const styles = StyleSheet.create({
   bizCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   bizName: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text, flex: 1, marginRight: 8 },
   bizRating: { fontFamily: FONTS.bold, fontSize: 14, color: '#FFB300' },
-  bizRatingCount: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)' },
-  bizAddress: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.6)', marginBottom: 6 },
+  bizRatingCount: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.58)' },
+  bizAddress: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.7)', marginBottom: 6 },
   bizCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   bizDist: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)' },
   bizOpen: { fontFamily: FONTS.bold, fontSize: 13 },
@@ -1340,7 +1479,7 @@ const styles = StyleSheet.create({
   shopTitle: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text, marginBottom: 8 },
   shopCardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   shopPrice: { fontFamily: FONTS.bold, fontSize: 22, color: '#66BB6A' },
-  shopSource: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  shopSource: { fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.62)' },
   shopLink: { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.accent, marginTop: 4 },
 
   // Remove button (SavedItemsTab)
@@ -1348,13 +1487,13 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
     backgroundColor: 'rgba(239,83,80,0.12)',
-    minHeight: 36,
-    minWidth: 36,
+    minHeight: 44,
+    minWidth: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
   removeIcon: { fontSize: 14, color: '#EF5350', fontFamily: FONTS.bold },
-  savedDate: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 6 },
+  savedDate: { fontFamily: FONTS.regular, fontSize: 12, color: 'rgba(255,255,255,0.58)', marginTop: 6 },
 
   // Profile tab
   profileContainer: {
@@ -1376,6 +1515,6 @@ const styles = StyleSheet.create({
   },
   profileInitial: { fontFamily: FONTS.bold, fontSize: 32, color: COLORS.accent },
   profileName: { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.text, marginBottom: 4, textAlign: 'center' },
-  profileEmail: { fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 20 },
-  profileSince: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.4)', marginBottom: 40, textAlign: 'center' },
+  profileEmail: { fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.7)', marginBottom: 20 },
+  profileSince: { fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.58)', marginBottom: 40, textAlign: 'center' },
 });
