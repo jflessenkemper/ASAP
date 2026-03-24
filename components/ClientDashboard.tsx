@@ -1052,6 +1052,16 @@ function ProfileTab() {
   const auth = useAuth();
   const clientUser = auth.user as api.ClientUser | null;
 
+  // Voice preference (persisted in localStorage)
+  const VOICE_OPTIONS = [
+    { id: 'lsgXALPNLFUcQfT1dmP1', label: 'Amelia', emoji: '👩' },
+    { id: 'YKHFmcSEfv9WM6XZMGUN', label: 'Adam', emoji: '👨' },
+  ] as const;
+
+  const [selectedVoice, setSelectedVoice] = useState(() => {
+    try { return typeof localStorage !== 'undefined' ? localStorage.getItem('asap_voice_id') || VOICE_OPTIONS[0].id : VOICE_OPTIONS[0].id; } catch { return VOICE_OPTIONS[0].id; }
+  });
+
   if (!clientUser) {
     return (
       <View style={styles.placeholderContainer}>
@@ -1236,6 +1246,48 @@ function ProfileTab() {
         {geocodeMsg ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: geocodeMsg.startsWith('Updated') ? '#66BB6A' : '#EF5350', marginTop: 6 }}>{geocodeMsg}</Text> : null}
       </View>
 
+      {/* Agent voice */}
+      <View style={{ width: '100%', maxWidth: 400, marginBottom: 24 }}>
+        <Text style={styles.profileFieldLabel}>Agent voice</Text>
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>
+          Choose the voice for spoken answers
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {VOICE_OPTIONS.map(v => {
+            const active = selectedVoice === v.id;
+            return (
+              <Pressable
+                key={v.id}
+                onPress={() => {
+                  setSelectedVoice(v.id);
+                  try { localStorage.setItem('asap_voice_id', v.id); } catch {}
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 14,
+                  paddingHorizontal: 12,
+                  borderRadius: 12,
+                  backgroundColor: active ? 'rgba(107,158,255,0.15)' : 'rgba(255,255,255,0.04)',
+                  borderWidth: 1.5,
+                  borderColor: active ? COLORS.accent : 'rgba(255,255,255,0.08)',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Select ${v.label} voice`}
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={{ fontSize: 24 }}>{v.emoji}</Text>
+                <Text style={{ fontFamily: active ? FONTS.bold : FONTS.regular, fontSize: 12, color: active ? '#fff' : 'rgba(255,255,255,0.6)', textAlign: 'center' }}>
+                  {v.label.replace('Australian Rural ', '')}
+                </Text>
+                {active && <Text style={{ fontSize: 11, color: COLORS.accent }}>Active</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
       {/* Help */}
       <Pressable
         onPress={() => openLink('mailto:support@asap.au')}
@@ -1289,7 +1341,8 @@ function SearchResultsPanel({ results, onSignInRequest }: {
     if (playingTTS || !text) return;
     setPlayingTTS(true);
     try {
-      const res = await api.getVoiceResponse(text);
+      const voiceId = (() => { try { return typeof localStorage !== 'undefined' ? localStorage.getItem('asap_voice_id') || undefined : undefined; } catch { return undefined; } })();
+      const res = await api.getVoiceResponse(text, voiceId);
       if (!res.ok) { setPlayingTTS(false); return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

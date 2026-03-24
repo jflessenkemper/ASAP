@@ -543,11 +543,11 @@ export function voiceSearch(audioBlob: Blob, lat?: number, lng?: number) {
   });
 }
 
-export function getVoiceResponse(text: string): Promise<Response> {
+export function getVoiceResponse(text: string, voiceId?: string): Promise<Response> {
   return fetch(`${API_BASE}/api/search/voice-response`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, voiceId }),
   });
 }
 
