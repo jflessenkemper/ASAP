@@ -35,6 +35,8 @@ steps:
     args:
       - 'run'
       - '--rm'
+      - '--workdir'
+      - '/app/server'
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
       - 'node'
       - '-e'
@@ -43,7 +45,7 @@ steps:
         const fs = require('fs');
         const path = require('path');
         const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-        const dir = path.join(__dirname, 'server', 'src', 'db', 'migrations');
+        const dir = path.join('/app', 'server', 'src', 'db', 'migrations');
         const files = fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
         (async () => {
           await pool.query('CREATE TABLE IF NOT EXISTS applied_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())');
