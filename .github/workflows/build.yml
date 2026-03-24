@@ -1,4 +1,4 @@
-name: Build & Deploy Test Apps
+name: Quality & OTA
 
 on:
   push:

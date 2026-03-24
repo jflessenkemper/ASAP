@@ -35,6 +35,9 @@ yarn-error.*
 .env.*
 .env*.local
 
+# GCP setup script (contains secrets)
+scripts/gcp-setup.sh
+
 # typescript
 *.tsbuildinfo
 

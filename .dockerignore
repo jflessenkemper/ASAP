@@ -1,0 +1,14 @@
+node_modules
+.expo
+.git
+.github
+.env
+.env.*
+*.md
+*.tsbuildinfo
+dist
+web-build
+server/dist
+server/node_modules
+.DS_Store
+.metro-health-check*

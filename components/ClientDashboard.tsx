@@ -5,6 +5,9 @@ import { useAuth } from '../contexts/AuthContext';
 import * as api from '../services/api';
 import usePageVisible from '../hooks/usePageVisible';
 import SignInModal from './SignInModal';
+import FloatingSearchBar from './FloatingSearchBar';
+import SuggestionChips from './SuggestionChips';
+import ProfileIcon from './ProfileIcon';
 
 // In-app browser for external links
 let WebBrowser: { openBrowserAsync: (url: string) => Promise<any> } | null = null;
@@ -127,7 +130,7 @@ function TabIcon({ name, active }: { name: TabName; active: boolean }) {
 }
 
 // ── Save Bookmark Button ──
-function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' | 'business'; itemData: any }) {
+function SaveBookmarkButton({ itemType, itemData, onSignInRequest }: { itemType: 'fuel' | 'shop' | 'business'; itemData: any; onSignInRequest?: () => void }) {
   const { user } = useAuth();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -136,8 +139,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
 
   const handleToggle = async () => {
     if (!user) {
-      setError('Sign in to save');
-      setTimeout(() => setError(''), 2000);
+      onSignInRequest?.();
       return;
     }
     if (saving) return;
@@ -180,7 +182,7 @@ function SaveBookmarkButton({ itemType, itemData }: { itemType: 'fuel' | 'shop' 
 // ── Jobs Tab — Voice → Transcribe → Business Cards ──
 type JobStep = 'idle' | 'recording' | 'transcribing' | 'confirm' | 'searching' | 'results';
 
-function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation }: { onSelectBusiness?: (b: api.Business) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
+function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation, onSignInRequest }: { onSelectBusiness?: (b: api.Business) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null; onSignInRequest?: () => void }) {
   const { user, updateUserLocation } = useAuth();
   const clientUser = user as api.ClientUser | null;
   const [step, setStep] = useState<JobStep>('idle');
@@ -309,7 +311,7 @@ function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation }: { onSelectB
 
   const handleBookBiz = useCallback(async (biz: api.Business) => {
     if (!clientUser) {
-      setError('Sign in to book a service');
+      onSignInRequest?.();
       return;
     }
     if (bookingBiz) return;
@@ -485,7 +487,7 @@ function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation }: { onSelectB
                   <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={styles.bizRating}>⭐ {biz.rating.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
-                    <SaveBookmarkButton itemType="business" itemData={biz} />
+                    <SaveBookmarkButton itemType="business" itemData={biz} onSignInRequest={onSignInRequest} />
                   </View>
                 </View>
                 <Text style={styles.bizAddress} numberOfLines={1}>{biz.address}</Text>
@@ -597,7 +599,7 @@ function JobsTab({ onSelectBusiness, onMarkersChange, mapLocation }: { onSelectB
 }
 
 // ── Fuel Tab ──
-function FuelTab({ onSelectStation, onMarkersChange, mapLocation }: { onSelectStation?: (card: api.FuelPriceCard) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
+function FuelTab({ onSelectStation, onMarkersChange, mapLocation, onSignInRequest }: { onSelectStation?: (card: api.FuelPriceCard) => void; onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null; onSignInRequest?: () => void }) {
   const { user, updateUserLocation } = useAuth();
   const [prices, setPrices] = useState<api.FuelPriceCard[]>([]);
   const [summary, setSummary] = useState('');
@@ -775,7 +777,7 @@ function FuelTab({ onSelectStation, onMarkersChange, mapLocation }: { onSelectSt
             <Text style={styles.fuelType}>{card.fuelLabel}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={styles.fuelPrice}>${card.pricePerLitre.toFixed(3)}/L</Text>
-              <SaveBookmarkButton itemType="fuel" itemData={card} />
+              <SaveBookmarkButton itemType="fuel" itemData={card} onSignInRequest={onSignInRequest} />
             </View>
           </View>
           <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
@@ -791,7 +793,7 @@ function FuelTab({ onSelectStation, onMarkersChange, mapLocation }: { onSelectSt
 }
 
 // ── Shop Tab — Gemini Product Search ──
-function ShopTab() {
+function ShopTab({ onSignInRequest }: { onSignInRequest?: () => void }) {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<api.ProductResult[]>([]);
@@ -858,7 +860,7 @@ function ShopTab() {
             <Text style={styles.shopPrice}>{product.priceText}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={styles.shopSource}>{product.source}</Text>
-              <SaveBookmarkButton itemType="shop" itemData={product} />
+              <SaveBookmarkButton itemType="shop" itemData={product} onSignInRequest={onSignInRequest} />
             </View>
           </View>
           {product.sourceUrl ? <Text style={styles.shopLink}>View →</Text> : null}
@@ -1270,28 +1272,299 @@ function ProfileTab() {
 
 import { MapMarker } from './Screen2Map';
 
+// ── Search Results Panel — renders based on AI intent ──
+function SearchResultsPanel({ results, onSignInRequest }: {
+  results: api.UnifiedSearchResult | null;
+  onSignInRequest?: () => void;
+}) {
+  const { user } = useAuth();
+  const clientUser = user as api.ClientUser | null;
+  const [bookingBiz, setBookingBiz] = useState<string | null>(null);
+  const [contactedBiz, setContactedBiz] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState('');
+  const [playingTTS, setPlayingTTS] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const playVoice = useCallback(async (text: string) => {
+    if (playingTTS || !text) return;
+    setPlayingTTS(true);
+    try {
+      const res = await api.getVoiceResponse(text);
+      if (!res.ok) { setPlayingTTS(false); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => { setPlayingTTS(false); URL.revokeObjectURL(url); };
+      audio.onerror = () => { setPlayingTTS(false); URL.revokeObjectURL(url); };
+      audio.play();
+    } catch {
+      setPlayingTTS(false);
+    }
+  }, [playingTTS]);
+
+  const stopVoice = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingTTS(false);
+  }, []);
+
+  if (!results) return null;
+
+  const handleContactASAP = async (biz: any) => {
+    if (bookingBiz) return;
+    setBookingBiz(biz.placeId);
+    try {
+      await api.notifyOwner({
+        searchQuery: results.searchQuery || '',
+        businessName: biz.name,
+        businessAddress: biz.address || '',
+        businessRating: biz.rating || 0,
+        clientName: clientUser?.first_name || '',
+      });
+      setContactedBiz(prev => ({ ...prev, [biz.placeId]: true }));
+      // Open phone call to Jordan
+      if (typeof window !== 'undefined') {
+        window.open('tel:0436012231', '_self');
+      }
+    } catch (e: any) {
+      setError(e.message || 'Couldn\u2019t send notification');
+    }
+    setBookingBiz(null);
+  };
+
+  // General — direct answer
+  if (results.intent === 'general' && results.directAnswer) {
+    return (
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.summaryCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 14, color: '#66BB6A' }}>💡 Answer</Text>
+            <Pressable
+              onPress={() => playingTTS ? stopVoice() : playVoice(results.directAnswer!)}
+              style={{ padding: 6, minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}
+              accessibilityRole="button"
+              accessibilityLabel={playingTTS ? 'Stop reading' : 'Read answer aloud'}
+            >
+              <Text style={{ fontSize: 18 }}>{playingTTS ? '⏹' : '🔊'}</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 15, color: 'rgba(255,255,255,0.9)', lineHeight: 22 }}>{results.directAnswer}</Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  // Service — business cards
+  if (results.intent === 'service') {
+    const businesses = results.results || [];
+    return (
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        {results.summary ? (
+          <View style={styles.summaryCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={{ fontFamily: FONTS.bold, fontSize: 14, color: '#66BB6A' }}>💡 Summary</Text>
+              <Pressable
+                onPress={() => playingTTS ? stopVoice() : playVoice(results.summary!)}
+                style={{ padding: 6, minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}
+                accessibilityRole="button"
+                accessibilityLabel={playingTTS ? 'Stop reading' : 'Read summary aloud'}
+              >
+                <Text style={{ fontSize: 18 }}>{playingTTS ? '⏹' : '🔊'}</Text>
+              </Pressable>
+            </View>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 20 }}>{results.summary}</Text>
+          </View>
+        ) : null}
+        {error ? <Text style={styles.voiceError}>{error}</Text> : null}
+        {businesses.length === 0 ? (
+          <Text style={styles.emptyText}>No businesses found nearby</Text>
+        ) : (
+          businesses.map((biz: any, i: number) => {
+            const isContacted = !!contactedBiz[biz.placeId];
+            const isContacting = bookingBiz === biz.placeId;
+            return (
+              <View key={biz.placeId || i} style={styles.bizCard}>
+                {isContacted ? (
+                  <View style={{ backgroundColor: 'rgba(76,175,80,0.08)', borderRadius: 12, padding: 16, borderWidth: 1, borderColor: 'rgba(76,175,80,0.2)' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <Text style={{ fontSize: 20 }}>✅</Text>
+                      <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: '#66BB6A' }}>Jordan notified!</Text>
+                    </View>
+                    <Text style={{ fontFamily: FONTS.bold, fontSize: 15, color: '#fff', marginBottom: 4 }}>{biz.name}</Text>
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: 'rgba(255,255,255,0.65)' }}>{biz.address}</Text>
+                    <Pressable
+                      onPress={() => { if (typeof window !== 'undefined') window.open('tel:0436012231', '_self'); }}
+                      style={[styles.bookBtn, { backgroundColor: 'rgba(76,175,80,0.15)', marginTop: 10 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Call Jordan"
+                    >
+                      <Text style={[styles.bookBtnText, { color: '#66BB6A' }]}>📞 Call Again</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.bizCardHeader}>
+                      <Text style={styles.bizName} numberOfLines={1}>{biz.name}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Text style={styles.bizRating}>⭐ {biz.rating?.toFixed(1)} <Text style={styles.bizRatingCount}>({biz.totalRatings})</Text></Text>
+                        <SaveBookmarkButton itemType="business" itemData={biz} onSignInRequest={onSignInRequest} />
+                      </View>
+                    </View>
+                    <Text style={styles.bizAddress} numberOfLines={1}>{biz.address}</Text>
+                    <View style={styles.bizCardFooter}>
+                      <Text style={styles.bizDist}>{biz.distanceKm} km away</Text>
+                      {biz.openNow !== null && (
+                        <Text style={[styles.bizOpen, { color: biz.openNow ? '#66BB6A' : '#EF5350' }]}>
+                          {biz.openNow ? 'Open now' : 'Closed'}
+                        </Text>
+                      )}
+                    </View>
+                    <Pressable
+                      onPress={() => handleContactASAP(biz)}
+                      style={[styles.bookBtn, isContacting && { opacity: 0.5 }]}
+                      disabled={isContacting}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Contact ASAP about ${biz.name}`}
+                    >
+                      <Text style={styles.bookBtnText}>{isContacting ? 'Contacting…' : '📞 Contact ASAP'}</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    );
+  }
+
+  // Fuel — price cards
+  if (results.intent === 'fuel') {
+    const prices = results.results || [];
+    return (
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        {results.summary ? (
+          <View style={styles.summaryCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={{ fontFamily: FONTS.bold, fontSize: 14, color: '#66BB6A' }}>💡 Summary</Text>
+              <Pressable
+                onPress={() => playingTTS ? stopVoice() : playVoice(results.summary!)}
+                style={{ padding: 6, minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}
+                accessibilityRole="button"
+                accessibilityLabel={playingTTS ? 'Stop reading' : 'Read summary aloud'}
+              >
+                <Text style={{ fontSize: 18 }}>{playingTTS ? '⏹' : '🔊'}</Text>
+              </Pressable>
+            </View>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 20 }}>{results.summary}</Text>
+          </View>
+        ) : null}
+        {prices.length === 0 ? (
+          <Text style={styles.emptyText}>No fuel prices found nearby</Text>
+        ) : (
+          prices.map((card: any, i: number) => (
+            <Pressable
+              key={card.fuelType || i}
+              style={styles.fuelCard}
+              onPress={() => {
+                if (card.stationLat && card.stationLng) {
+                  openLink(`https://www.google.com/maps/dir/?api=1&destination=${card.stationLat},${card.stationLng}&travelmode=driving`);
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${card.fuelLabel} at ${card.stationName}`}
+            >
+              <View style={styles.fuelCardHeader}>
+                <Text style={styles.fuelType}>{card.fuelLabel}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={styles.fuelPrice}>${card.pricePerLitre?.toFixed(3)}/L</Text>
+                  <SaveBookmarkButton itemType="fuel" itemData={card} onSignInRequest={onSignInRequest} />
+                </View>
+              </View>
+              <Text style={styles.fuelStation}>{card.stationBrand} — {card.stationName}</Text>
+              <View style={styles.fuelCardFooter}>
+                <Text style={styles.fuelAddress} numberOfLines={1}>{card.stationAddress}</Text>
+                <Text style={styles.fuelDist}>{card.distanceKm} km</Text>
+              </View>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    );
+  }
+
+  // Shop — product cards
+  if (results.intent === 'shop') {
+    const products = results.results || [];
+    return (
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        {products.length === 0 ? (
+          <Text style={styles.emptyText}>No products found</Text>
+        ) : (
+          products.map((product: any, i: number) => (
+            <Pressable
+              key={product.sourceUrl || `${product.title}-${i}`}
+              style={[styles.shopCard, i === 0 && products.length > 1 && { borderColor: 'rgba(56,142,60,0.5)', borderWidth: 2 }]}
+              onPress={() => product.sourceUrl && /^https:\/\//.test(product.sourceUrl) ? openLink(product.sourceUrl) : null}
+              accessibilityRole="button"
+            >
+              {i === 0 && products.length > 1 && (
+                <Text style={{ fontFamily: FONTS.bold, fontSize: 12, color: '#66BB6A', marginBottom: 8 }}>💡 Best deal</Text>
+              )}
+              <Text style={styles.shopTitle} numberOfLines={2}>{product.title}</Text>
+              <View style={styles.shopCardRow}>
+                <Text style={styles.shopPrice}>{product.priceText}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={styles.shopSource}>{product.source}</Text>
+                  <SaveBookmarkButton itemType="shop" itemData={product} onSignInRequest={onSignInRequest} />
+                </View>
+              </View>
+              {product.sourceUrl ? <Text style={styles.shopLink}>View →</Text> : null}
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    );
+  }
+
+  return null;
+}
+
+type PanelType = 'search' | 'fuel' | 'saved' | 'profile' | null;
+
 export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMarkersChange?: (markers: MapMarker[]) => void; mapLocation?: { lat: number; lng: number } | null }) {
   const auth = useAuth();
+  const clientUser = auth.user as api.ClientUser | null;
   const [signInVisible, setSignInVisible] = useState(false);
   const [signInMessage, setSignInMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<TabName | null>(null);
+  const fadeIn = useRef(new Animated.Value(0)).current;
+
+  // Search state
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchResults, setSearchResults] = useState<api.UnifiedSearchResult | null>(null);
+
+  // Panel
+  const [activePanel, setActivePanel] = useState<PanelType>(null);
+  const sheetAnim = useRef(new Animated.Value(0)).current;
+  const animatingRef = useRef(false);
+
+  // Voice
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunks = useRef<Blob[]>([]);
+
+  // Swipe-down
+  const swipeStartY = useRef<number | null>(null);
+  const swipeDeltaY = useRef(new Animated.Value(0)).current;
+
+  // Welcome
   const [showWelcome, setShowWelcome] = useState(() => {
     try { return typeof localStorage !== 'undefined' && !localStorage.getItem('asap_welcome_seen'); } catch { return false; }
   });
   const welcomeFade = useRef(new Animated.Value(0)).current;
-  const fadeIn = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(0)).current;
-  const animatingRef = useRef(false);
-  const { width: vw } = useWindowDimensions();
-
-  // Swipe-down tracking
-  const swipeStartY = useRef<number | null>(null);
-  const swipeDeltaY = useRef(new Animated.Value(0)).current;
-
-  // Measure tab positions for notch placement
-  const TABS: TabName[] = ['Jobs', 'Fuel', 'Shop', 'Track', 'Profile'];
-  const tabLayouts = useRef<Record<string, { x: number; width: number }>>({}).current;
-  const notchAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }).start();
@@ -1311,104 +1584,153 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
     });
   };
 
+  // ── Search ──
+  const handleSearch = useCallback(async (query: string) => {
+    if (searchLoading) return;
+    setSearchLoading(true);
+    try {
+      const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : mapLocation?.lat ?? undefined;
+      const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : mapLocation?.lng ?? undefined;
+      const result = await api.unifiedSearch(query, lat, lng);
+      setSearchResults(result);
+
+      if (result.intent === 'service' && result.results?.length) {
+        onMarkersChange?.(result.results.map((b: any) => ({ lat: b.lat, lng: b.lng, label: `${b.name} (${b.distanceKm} km)`, color: '#6B9EFF' })));
+      } else if (result.intent === 'fuel' && result.results?.length) {
+        onMarkersChange?.(result.results.filter((p: any) => p.stationLat).map((p: any) => ({
+          lat: p.stationLat, lng: p.stationLng,
+          label: `${p.fuelLabel} $${p.pricePerLitre?.toFixed(3)} — ${p.stationName}`, color: '#66BB6A',
+        })));
+      }
+
+      openPanel('search');
+    } catch {}
+    setSearchLoading(false);
+  }, [searchLoading, clientUser, mapLocation]);
+
+  // ── Voice Recording ──
+  const handleVoiceStart = useCallback(async () => {
+    try {
+      if (typeof MediaRecorder === 'undefined') return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/wav';
+      const rec = new MediaRecorder(stream, { mimeType });
+      audioChunks.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.current.push(e.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunks.current, { type: mimeType });
+        setSearchLoading(true);
+        try {
+          const lat = clientUser?.latitude != null ? Number(clientUser.latitude) : mapLocation?.lat ?? undefined;
+          const lng = clientUser?.longitude != null ? Number(clientUser.longitude) : mapLocation?.lng ?? undefined;
+          const result = await api.voiceSearch(blob, lat, lng);
+          setSearchResults(result);
+          if (result.intent === 'service' && result.results?.length) {
+            onMarkersChange?.(result.results.map((b: any) => ({ lat: b.lat, lng: b.lng, label: b.name, color: '#6B9EFF' })));
+          }
+          openPanel('search');
+        } catch {}
+        setSearchLoading(false);
+      };
+      rec.start();
+      mediaRecorderRef.current = rec;
+      setIsRecording(true);
+    } catch {}
+  }, [clientUser, mapLocation]);
+
+  const handleVoiceStop = useCallback(() => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+  }, []);
+
+  // ── Panel management ──
+  const openPanel = useCallback((panel: NonNullable<PanelType>) => {
+    if (animatingRef.current) return;
+    animatingRef.current = true;
+    setActivePanel(panel);
+    sheetAnim.setValue(0);
+    Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
+      animatingRef.current = false;
+    });
+  }, [sheetAnim]);
+
   const closePanel = useCallback(() => {
-    if (animatingRef.current || !activeTab) return;
+    if (animatingRef.current || !activePanel) return;
     animatingRef.current = true;
     onMarkersChange?.([]);
     Animated.timing(sheetAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
-      setActiveTab(null);
+      setActivePanel(null);
+      setSearchResults(null);
       animatingRef.current = false;
     });
-  }, [activeTab, sheetAnim, onMarkersChange]);
+  }, [activePanel, sheetAnim, onMarkersChange]);
 
-  // Escape key closes panels (WCAG 2.1.2)
+  // Escape key closes panels
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (showWelcome) { dismissWelcome(); return; }
-      if (activeTab) { closePanel(); }
+      if (activePanel) { closePanel(); }
     };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [showWelcome, activeTab, closePanel]);
+  }, [showWelcome, activePanel, closePanel]);
 
-  const openTab = (tab: TabName) => {
-    if (animatingRef.current) return;
-    // Gate auth-required tabs
-    if (!auth.user && (tab === 'Track' || tab === 'Profile')) {
-      setSignInMessage(tab === 'Track' ? 'Sign in to save and track items' : 'Sign in to view your profile');
+  const showSignInForSave = useCallback(() => {
+    setSignInMessage('Sign in to save items');
+    setSignInVisible(true);
+  }, []);
+
+  const handleProfilePress = useCallback(() => {
+    if (!auth.user) {
+      setSignInMessage('Sign in to view your profile');
       setSignInVisible(true);
-      return;
-    }
-    animatingRef.current = true;
-    if (activeTab === tab) {
+    } else if (activePanel === 'profile') {
       closePanel();
-      return;
     } else {
-      const wasOpen = activeTab !== null;
-      setActiveTab(tab);
-      if (!wasOpen) {
-        sheetAnim.setValue(0);
-        Animated.timing(sheetAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
-          animatingRef.current = false;
-        });
-      } else {
-        animatingRef.current = false;
-      }
-      // Animate notch to new tab position
-      const layout = tabLayouts[tab];
-      if (layout) {
-        Animated.timing(notchAnim, {
-          toValue: layout.x + layout.width / 2,
-          duration: wasOpen ? 250 : 0,
-          useNativeDriver: false,
-        }).start();
-      }
+      openPanel('profile');
     }
-  };
+  }, [auth.user, activePanel, closePanel, openPanel]);
 
   // Swipe-down handlers
   const handleSwipeStart = (e: any) => {
-    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
-    swipeStartY.current = y;
+    swipeStartY.current = e.nativeEvent?.pageY ?? e.pageY ?? 0;
   };
   const handleSwipeMove = (e: any) => {
     if (swipeStartY.current == null) return;
-    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
-    const delta = Math.max(0, y - swipeStartY.current);
+    const delta = Math.max(0, (e.nativeEvent?.pageY ?? e.pageY ?? 0) - swipeStartY.current);
     swipeDeltaY.setValue(delta);
   };
   const handleSwipeEnd = (e: any) => {
     if (swipeStartY.current == null) return;
-    const y = e.nativeEvent?.pageY ?? e.pageY ?? 0;
-    const delta = y - swipeStartY.current;
+    const delta = (e.nativeEvent?.pageY ?? e.pageY ?? 0) - swipeStartY.current;
     swipeStartY.current = null;
-    if (delta > 100) {
-      closePanel();
-    }
+    if (delta > 100) closePanel();
     Animated.timing(swipeDeltaY, { toValue: 0, duration: 150, useNativeDriver: true }).start();
   };
 
-  const handleTabLayout = (tab: TabName, event: any) => {
-    const { x, width } = event.nativeEvent.layout;
-    tabLayouts[tab] = { x, width };
-    // Set initial notch position for active tab
-    if (activeTab === tab) {
-      notchAnim.setValue(x + width / 2);
-    }
-  };
-
-  const TAB_BAR_HEIGHT = 74;
-  const NOTCH_WIDTH = 48;
+  const panelTitle = activePanel === 'search'
+    ? (searchResults?.intent === 'fuel' ? 'Fuel Prices' : searchResults?.intent === 'shop' ? 'Shop' : searchResults?.intent === 'general' ? 'Answer' : 'Results')
+    : activePanel === 'fuel' ? 'Fuel' : activePanel === 'saved' ? 'Saved' : activePanel === 'profile' ? 'Profile' : '';
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeIn }]}>
-      {/* Full-screen panel above tab bar */}
-      {activeTab && (
+      {/* Profile icon — top-right */}
+      <ProfileIcon
+        isLoggedIn={!!auth.user}
+        userName={clientUser?.first_name}
+        onPress={handleProfilePress}
+      />
+
+      {/* Results / content sheet */}
+      {activePanel && (
         <Animated.View
           style={[styles.sheet, {
-            bottom: TAB_BAR_HEIGHT,
+            bottom: 96,
             opacity: sheetAnim,
             transform: [
               { translateY: Animated.add(sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }), swipeDeltaY) },
@@ -1420,82 +1742,32 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
           onResponderMove={handleSwipeMove}
           onResponderRelease={handleSwipeEnd}
         >
-          {/* Header inside sheet */}
           <View style={styles.sheetHeader}>
-            <Text style={styles.title} accessibilityRole="header">{activeTab === 'Track' ? 'Saved' : activeTab}</Text>
-            <Pressable
-              onPress={closePanel}
-              style={styles.closeBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Close panel"
-            >
+            <Text style={styles.title} accessibilityRole="header">{panelTitle}</Text>
+            <Pressable onPress={closePanel} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close panel">
               <Text style={styles.closeBtnText}>✕</Text>
             </Pressable>
           </View>
-          {/* Tab Content */}
           <View style={styles.tabContent}>
-            {activeTab === 'Jobs' && <JobsTab onMarkersChange={onMarkersChange} mapLocation={mapLocation} />}
-            {activeTab === 'Fuel' && <FuelTab onMarkersChange={onMarkersChange} mapLocation={mapLocation} />}
-            {activeTab === 'Shop' && <ShopTab />}
-            {activeTab === 'Track' && <TrackTab />}
-            {activeTab === 'Profile' && <ProfileTab />}
+            {activePanel === 'search' && <SearchResultsPanel results={searchResults} onSignInRequest={showSignInForSave} />}
+            {activePanel === 'fuel' && <FuelTab onMarkersChange={onMarkersChange} mapLocation={mapLocation} onSignInRequest={showSignInForSave} />}
+            {activePanel === 'saved' && <TrackTab />}
+            {activePanel === 'profile' && <ProfileTab />}
           </View>
         </Animated.View>
       )}
 
-      {/* Notch bridge connecting sheet to active tab */}
-      {activeTab && (
-        <Animated.View
-          style={{
-            position: 'absolute',
-            bottom: TAB_BAR_HEIGHT - 1,
-            left: 0,
-            right: 0,
-            height: 12,
-            zIndex: 11,
-            opacity: sheetAnim,
-          }}
-          pointerEvents="none"
-        >
-          <Animated.View
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              left: Animated.subtract(notchAnim, NOTCH_WIDTH / 2),
-              width: NOTCH_WIDTH,
-              height: 12,
-              backgroundColor: 'rgba(30, 30, 30, 0.92)',
-              borderBottomLeftRadius: 8,
-              borderBottomRightRadius: 8,
-            } as any}
-          />
-        </Animated.View>
-      )}
+      {/* Suggestion chips — hidden when panel is open */}
+      <SuggestionChips onSelect={handleSearch} visible={!activePanel} />
 
-      {/* Bottom Tab Bar */}
-      <View style={[styles.tabBarOuter, { height: TAB_BAR_HEIGHT }]}>
-        <View style={styles.tabBar} accessibilityRole="tablist">
-          {TABS.map(tab => {
-            const isActive = activeTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                onPress={() => openTab(tab)}
-                onLayout={(e) => handleTabLayout(tab, e)}
-                style={[styles.tabItem, isActive && styles.tabItemActive]}
-                accessibilityRole="tab"
-                accessibilityLabel={`${tab} tab`}
-                accessibilityState={{ selected: isActive }}
-              >
-                <View style={{ marginBottom: 3 }}><TabIcon name={tab} active={isActive} /></View>
-                <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-                  {tab === 'Track' ? 'Saved' : tab}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+      {/* Floating search bar */}
+      <FloatingSearchBar
+        onSearch={handleSearch}
+        onVoiceStart={handleVoiceStart}
+        onVoiceStop={handleVoiceStop}
+        isRecording={isRecording}
+        isLoading={searchLoading}
+      />
 
       {/* ════ WELCOME OVERLAY ════ */}
       {showWelcome && (
@@ -1505,24 +1777,24 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
             <Text style={styles.welcomeTitle}>Welcome to ASAP</Text>
             <View style={styles.welcomeFeatures}>
               <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>⛽</Text>
+                <Text style={styles.welcomeEmoji}>🔍</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Fuel</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Compare fuel prices near you</Text>
+                  <Text style={styles.welcomeFeatureTitle}>Search anything</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Find tradies, fuel, products — all from one search</Text>
                 </View>
               </View>
               <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>🔧</Text>
+                <Text style={styles.welcomeEmoji}>🎙️</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Services</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Find trusted local tradies</Text>
+                  <Text style={styles.welcomeFeatureTitle}>Voice search</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Tap the mic and speak your request</Text>
                 </View>
               </View>
               <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>📦</Text>
+                <Text style={styles.welcomeEmoji}>🗺️</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Shop</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Search & compare products</Text>
+                  <Text style={styles.welcomeFeatureTitle}>Map-first</Text>
+                  <Text style={styles.welcomeFeatureDesc}>Results pinned on the map near you</Text>
                 </View>
               </View>
             </View>
@@ -1533,7 +1805,7 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
         </Animated.View>
       )}
 
-      {/* Sign-in modal for auth-gated actions */}
+      {/* Sign-in modal */}
       <SignInModal
         visible={signInVisible}
         onClose={() => setSignInVisible(false)}
@@ -1615,15 +1887,16 @@ const styles = StyleSheet.create({
   },
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
+    left: 12,
+    right: 12,
+    top: '10%' as any,
     backgroundColor: 'rgba(20, 20, 20, 0.85)',
     // @ts-expect-error web-only properties
     backdropFilter: 'blur(20px)',
     WebkitBackdropFilter: 'blur(20px)',
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
     overflow: 'hidden',
     zIndex: 10,
   },
@@ -1745,11 +2018,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
     paddingHorizontal: 6,
     paddingVertical: 4,
+    width: '92%',
+    maxWidth: 500,
   },
   tabItem: {
+    flex: 1,
     alignItems: 'center',
     paddingVertical: 14,
-    paddingHorizontal: 18,
+    paddingHorizontal: 0,
     minHeight: 56,
     justifyContent: 'center',
     borderRadius: 999,

@@ -9,7 +9,7 @@ export interface MapMarker {
   color?: string;
 }
 
-export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false, markers = [] }: { location?: { lat: number; lng: number } | null; zoom?: number; tilt?: number; interactive?: boolean; markers?: MapMarker[] }) {
+export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive = false, markers = [], onZoomStart, onZoomComplete }: { location?: { lat: number; lng: number } | null; zoom?: number; tilt?: number; interactive?: boolean; markers?: MapMarker[]; onZoomStart?: () => void; onZoomComplete?: () => void }) {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [useApple, setUseApple] = useState(false);
@@ -124,17 +124,17 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
       const googleMapId = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || '';
       const mapOptions: any = {
         center: location || { lat: -33.8688, lng: 151.2093 },
-        zoom,
+        zoom: Math.min(zoom, 11),
         disableDefaultUI: true,
         gestureHandling: interactive ? 'auto' : 'none',
         keyboardShortcuts: false,
       };
-      // Vector maps (mapId) enable 3D tilt at any zoom — use cloud styling
-      // Raster maps use local DARK_MAP_STYLE, tilt only at zoom 18+
+      // Vector maps (mapId) enable 3D tilt + buildings — use cloud styling
+      // Raster maps use local DARK_MAP_STYLE
       if (googleMapId) {
         mapOptions.mapId = googleMapId;
         mapOptions.colorScheme = google.maps.ColorScheme?.DARK || 'DARK';
-        mapOptions.tilt = tilt;
+        mapOptions.tilt = 0;
         mapOptions.heading = 0;
       } else {
         mapOptions.styles = DARK_MAP_STYLE;
@@ -160,7 +160,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         if ((window as any).google?.maps) init();
       } else {
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places,marker`;
         script.async = true;
         script.onload = init;
         document.head.appendChild(script);
@@ -168,8 +168,10 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     }
   };
 
-  // Pan + zoom to precise location when it changes (slow cinematic zoom)
+  // Pan + zoom to precise location when it changes
   const prevLocationRef = useRef(location);
+  const locationZoomHandledRef = useRef(false);
+  const prevZoomRef = useRef(zoom);
   useEffect(() => {
     if (!location || !mapRef.current) return;
     const isNewLocation = !prevLocationRef.current ||
@@ -178,25 +180,38 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     prevLocationRef.current = location;
     if (!isNewLocation) return;
 
+    // Mark that this location change is handling zoom (prevents zoom-change effect racing)
+    locationZoomHandledRef.current = true;
+    // Sync the zoom ref so zoom-change effect sees it as already applied
+    prevZoomRef.current = zoom;
+
     if (useApple) {
       const mapkit = (window as any).mapkit;
       if (mapkit) {
-        // First pan to location at current distance
+        // Pan to location first
         mapRef.current.setCenterAnimated(new mapkit.Coordinate(location.lat, location.lng));
-        // Then slowly zoom in with tilt over 3 seconds
+        onZoomStart?.();
+        // Animated zoom in
         setTimeout(() => {
           if (!mapRef.current) return;
           const dist = Math.max(500, 50000 / Math.pow(2, zoom - 11));
-          const cam = new mapkit.MapCamera();
-          cam.centerCoordinate = new mapkit.Coordinate(location.lat, location.lng);
-          cam.distance = dist;
-          cam.pitch = tilt;
-          mapRef.current.setCameraAnimated(cam);
+          mapRef.current.setCameraDistanceAnimated(dist);
+          // Then tilt for 3D after zoom settles
+          setTimeout(() => {
+            if (!mapRef.current) return;
+            const cam = new mapkit.MapCamera();
+            cam.centerCoordinate = new mapkit.Coordinate(location.lat, location.lng);
+            cam.distance = dist;
+            cam.pitch = tilt;
+            mapRef.current.setCameraAnimated(cam);
+            setTimeout(() => onZoomComplete?.(), 1500);
+          }, 2000);
         }, 800);
       }
     } else {
-      // Google Maps: pan first, then step through zoom levels slowly
+      // Google Maps: pan to location, then animated step-through zoom, then tilt
       mapRef.current.panTo(location);
+      onZoomStart?.();
       const startZoom = mapRef.current.getZoom() || 11;
       const targetZoom = zoom;
       if (startZoom < targetZoom) {
@@ -207,11 +222,24 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
           mapRef.current.setZoom(current);
           if (current >= targetZoom) {
             clearInterval(timer);
-            if (tilt) mapRef.current.setTilt(tilt);
+            // Tilt AFTER zoom completes for cinematic 3D reveal
+            if (tilt) {
+              setTimeout(() => {
+                if (mapRef.current) mapRef.current.setTilt(tilt);
+                setTimeout(() => onZoomComplete?.(), 800);
+              }, 300);
+            } else {
+              onZoomComplete?.();
+            }
           }
-        }, 600);
+        }, 400);
       } else {
-        if (tilt) mapRef.current.setTilt(tilt);
+        if (tilt) {
+          mapRef.current.setTilt(tilt);
+          setTimeout(() => onZoomComplete?.(), 800);
+        } else {
+          onZoomComplete?.();
+        }
       }
     }
   }, [location, useApple]);
@@ -244,12 +272,16 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   }, [interactive, useApple]);
 
   // Animate zoom level gradually when it changes, then apply tilt
-  const prevZoomRef = useRef(zoom);
   useEffect(() => {
     if (!mapRef.current) return;
     const prevZoom = prevZoomRef.current;
     prevZoomRef.current = zoom;
     if (prevZoom === zoom) return;
+    // Skip if location-change effect already handled this zoom
+    if (locationZoomHandledRef.current) {
+      locationZoomHandledRef.current = false;
+      return;
+    }
 
     if (useApple) {
       const dist = Math.max(500, 50000 / Math.pow(2, zoom - 11));
@@ -265,7 +297,10 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
             cam.pitch = tilt;
             mapRef.current.setCameraAnimated(cam);
           }
+          onZoomComplete?.();
         }, 2500);
+      } else {
+        onZoomComplete?.();
       }
     } else {
       // Step through zoom levels gradually (~500ms per level)
@@ -280,6 +315,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
           if (tilt) {
             mapRef.current.setTilt(tilt);
           }
+          onZoomComplete?.();
         }
       }, 500);
       return () => clearInterval(timer);
@@ -313,28 +349,68 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         markerRefsApple.current.push(ann);
       });
     } else {
-      // Google Maps markers
-      markerRefsGoogle.current.forEach((marker: any) => marker.setMap(null));
+      // Google Maps — prefer AdvancedMarkerElement for rich labels
+      markerRefsGoogle.current.forEach((marker: any) => {
+        if (marker.map) marker.map = null;
+        else if (marker.setMap) marker.setMap(null);
+      });
       markerRefsGoogle.current = [];
 
       const google = (window as any).google;
       if (!google?.maps) return;
 
+      const useAdvanced = !!google.maps.marker?.AdvancedMarkerElement;
+
       markers.forEach(m => {
-        const marker = new google.maps.Marker({
-          position: { lat: m.lat, lng: m.lng },
-          map: mapRef.current,
-          title: m.label,
-          icon: {
-            path: google.maps.SymbolPath.CIRCLE,
-            fillColor: m.color || '#66BB6A',
-            fillOpacity: 1,
-            strokeColor: '#fff',
-            strokeWeight: 2,
-            scale: 8,
-          },
-        });
-        markerRefsGoogle.current.push(marker);
+        if (useAdvanced) {
+          const pin = document.createElement('div');
+          pin.style.cssText = `
+            display:flex; flex-direction:column; align-items:center; pointer-events:auto; cursor:pointer;
+          `;
+          // Dot
+          const dot = document.createElement('div');
+          dot.style.cssText = `
+            width:14px; height:14px; border-radius:50%;
+            background:${m.color || '#66BB6A'}; border:2px solid #fff;
+            box-shadow:0 2px 6px rgba(0,0,0,0.35);
+          `;
+          pin.appendChild(dot);
+          // Label
+          if (m.label) {
+            const lbl = document.createElement('div');
+            lbl.textContent = m.label;
+            lbl.style.cssText = `
+              margin-top:4px; padding:3px 8px; border-radius:8px;
+              background:rgba(30,30,30,0.88); color:#fff; font-size:11px;
+              font-family:'Jost',sans-serif; white-space:nowrap; max-width:180px;
+              overflow:hidden; text-overflow:ellipsis; backdrop-filter:blur(8px);
+              border:1px solid rgba(255,255,255,0.12);
+            `;
+            pin.appendChild(lbl);
+          }
+          const adv = new google.maps.marker.AdvancedMarkerElement({
+            position: { lat: m.lat, lng: m.lng },
+            map: mapRef.current,
+            content: pin,
+            title: m.label,
+          });
+          markerRefsGoogle.current.push(adv);
+        } else {
+          const marker = new google.maps.Marker({
+            position: { lat: m.lat, lng: m.lng },
+            map: mapRef.current,
+            title: m.label,
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              fillColor: m.color || '#66BB6A',
+              fillOpacity: 1,
+              strokeColor: '#fff',
+              strokeWeight: 2,
+              scale: 8,
+            },
+          });
+          markerRefsGoogle.current.push(marker);
+        }
       });
     }
   }, [markers, useApple]);

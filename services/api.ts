@@ -507,3 +507,164 @@ export function deleteAccount() {
     method: 'DELETE',
   });
 }
+
+// ─── Unified AI Search ───
+export type SearchIntent = 'service' | 'fuel' | 'shop' | 'general';
+
+export interface UnifiedSearchResult {
+  intent: SearchIntent;
+  searchQuery: string;
+  results: any[];
+  summary?: string;
+  directAnswer?: string;
+}
+
+export interface VoiceSearchResult extends UnifiedSearchResult {
+  transcript: string;
+}
+
+export function unifiedSearch(query: string, lat?: number, lng?: number) {
+  return publicRequest<UnifiedSearchResult>('/api/search', {
+    method: 'POST',
+    body: JSON.stringify({ query, lat, lng }),
+  });
+}
+
+export function voiceSearch(audioBlob: Blob, lat?: number, lng?: number) {
+  const formData = new FormData();
+  formData.append('audio', audioBlob);
+  if (lat != null) formData.append('lat', String(lat));
+  if (lng != null) formData.append('lng', String(lng));
+  const headers: Record<string, string> = {};
+  return publicRequest<VoiceSearchResult>('/api/search/voice', {
+    method: 'POST',
+    body: formData,
+    headers,
+  });
+}
+
+export function getVoiceResponse(text: string): Promise<Response> {
+  return fetch(`${API_BASE}/api/search/voice-response`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+}
+
+export function requestQuote(data: {
+  business_place_id: string;
+  description: string;
+  client_name?: string;
+  client_email?: string;
+  client_phone?: string;
+  lat?: number;
+  lng?: number;
+}) {
+  return publicRequest<{ sent: boolean; requestId?: string; message: string }>('/api/search/request-quote', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function notifyOwner(data: {
+  searchQuery: string;
+  businessName: string;
+  businessAddress: string;
+  businessRating: number;
+  clientName?: string;
+}) {
+  return publicRequest<{ sent: boolean; message: string }>('/api/search/notify-owner', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ─── Business Portal ───
+export interface BusinessProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  abn: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  service_categories: string[];
+  access_code: string;
+  is_verified: boolean;
+  place_id: string | null;
+  created_at: string;
+}
+
+export interface QuoteRequest {
+  id: string;
+  business_id: string;
+  description: string;
+  status: 'pending' | 'quoted' | 'accepted' | 'declined' | 'expired';
+  client_name: string;
+  client_email: string;
+  client_phone: string;
+  client_lat: number | null;
+  client_lng: number | null;
+  created_at: string;
+  expires_at: string;
+  quote_id?: string;
+  quote_price?: number;
+  quote_hours?: number;
+  quote_notes?: string;
+  quote_created_at?: string;
+}
+
+export function businessRegister(data: {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  abn?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  service_categories?: string[];
+  place_id?: string;
+}) {
+  return request<{ token: string; business: BusinessProfile }>('/api/business/register', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function businessLogin(email: string, password: string) {
+  return request<{ token: string; business: BusinessProfile }>('/api/business/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function getBusinessProfile() {
+  return request<BusinessProfile>('/api/business/profile');
+}
+
+export function updateBusinessProfile(data: Partial<BusinessProfile>) {
+  return request<BusinessProfile>('/api/business/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export function getBusinessQuotes(limit = 50, offset = 0) {
+  return request<{ quoteRequests: QuoteRequest[] }>(`/api/business/quotes?limit=${limit}&offset=${offset}`);
+}
+
+export function respondToQuote(requestId: string, data: { price: number; estimated_hours?: number; notes?: string }) {
+  return request<any>(`/api/business/quotes/${encodeURIComponent(requestId)}/respond`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function businessCodeLookup(code: string) {
+  return publicRequest<{ business: { id: string; name: string; email: string; phone: string; address: string; service_categories: string[]; is_verified: boolean } }>('/api/business/code-lookup', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+}

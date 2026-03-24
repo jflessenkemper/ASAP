@@ -1,0 +1,42 @@
+# ── Stage 1: Build Expo web frontend ──
+FROM node:20-slim AS frontend
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npx expo export --platform web
+
+# ── Stage 2: Build Express server ──
+FROM node:20-slim AS server
+WORKDIR /app/server
+
+COPY server/package.json server/package-lock.json ./
+RUN npm ci
+
+COPY server/ .
+RUN npm run build
+
+# ── Stage 3: Production image ──
+FROM node:20-slim AS production
+WORKDIR /app
+
+# Install production server deps only
+COPY server/package.json server/package-lock.json ./server/
+RUN cd server && npm ci --omit=dev
+
+# Copy compiled server
+COPY --from=server /app/server/dist ./server/dist
+
+# Copy migration SQL files (needed at runtime)
+COPY server/src/db/migrations ./server/src/db/migrations
+
+# Copy Expo web build
+COPY --from=frontend /app/dist ./dist
+
+ENV NODE_ENV=production
+EXPOSE 8080
+
+# Cloud Run uses PORT=8080 by default
+CMD ["node", "server/dist/index.js"]

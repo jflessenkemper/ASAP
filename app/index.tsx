@@ -21,6 +21,7 @@ import Screen2Map from '../components/Screen2Map';
 import MapAvatar from '../components/MapAvatar';
 import SupportIntake from '../components/SupportIntake';
 import EmployeeLogin from '../components/EmployeeLogin';
+import BusinessPortal from '../components/BusinessPortal';
 import { useAuth } from '../contexts/AuthContext';
 import { COLORS, FONTS } from '../constants/theme';
 import { isMobileDevice } from '../utils/helpers';
@@ -86,6 +87,9 @@ export default function HomeScreen() {
   const translateX = useRef(new Animated.Value(0)).current;
   const [empPanelVisible, setEmpPanelVisible] = useState(false);
 
+  // Business portal
+  const [showBusinessPortal, setShowBusinessPortal] = useState(false);
+
   // Top panel (darkmorphism)
   const topPanelTranslateY = useRef(new Animated.Value(-windowHeight)).current;
   const [topPanelVisible, setTopPanelVisible] = useState(false);
@@ -97,6 +101,7 @@ export default function HomeScreen() {
   const [mapBlurVisible, setMapBlurVisible] = useState(true);
   const [showClientTabs, setShowClientTabs] = useState(false);
   const [mapMarkers, setMapMarkers] = useState<Array<{ lat: number; lng: number; label: string; color?: string }>>([]);
+  const [mapZoomComplete, setMapZoomComplete] = useState(false);
 
   const intakeFade = useRef(new Animated.Value(1)).current;
 
@@ -166,6 +171,7 @@ export default function HomeScreen() {
       locationGateCompleteRef.current = false;
       setShowClientTabs(false);
       setMapBlurVisible(true);
+      setMapZoomComplete(false);
       intakeFade.setValue(1);
       translateY.setValue(0);
       setCurrentScreen('hero');
@@ -190,10 +196,10 @@ export default function HomeScreen() {
         // Has saved location — show dashboard directly
         const loc = { lat: savedLat, lng: savedLng };
         setMapLocation(loc);
-        setMapZoom(15);
+        setMapZoom(18);
         setMapTilt(45);
         setShowClientTabs(true);
-        setMapBlurVisible(false);
+        // Blur stays on — removed by onZoomComplete callback
         locationGateCompleteRef.current = true;
         liftSplash();
       } else {
@@ -212,11 +218,11 @@ export default function HomeScreen() {
             (pos) => {
               const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
               setMapLocation(loc);
-              setMapZoom(15);
+              setMapZoom(18);
               setMapTilt(45);
               auth.updateUserLocation(loc.lat, loc.lng);
               setReturningLocationPrompt(false);
-              setMapBlurVisible(false);
+              // Blur stays on — removed by onZoomComplete callback
               setShowClientTabs(true);
               locationGateCompleteRef.current = true;
               liftSplash();
@@ -263,6 +269,7 @@ export default function HomeScreen() {
     animateToScreen('intake', -viewportHeight);
     intakeFade.setValue(0); // Hide the SupportIntake overlay
     setMapBlurVisible(true);
+    setMapZoomComplete(false);
 
     // Request browser geolocation
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -270,9 +277,9 @@ export default function HomeScreen() {
         (pos) => {
           const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setMapLocation(loc);
-          setMapZoom(15);
+          setMapZoom(18);
           setMapTilt(45);
-          setMapBlurVisible(false);
+          // Blur stays on — removed by onZoomComplete callback once map finishes zooming
           setShowClientTabs(true);
           locationGateCompleteRef.current = true;
         },
@@ -298,7 +305,7 @@ export default function HomeScreen() {
       setMapBlurVisible(false);
       if (location) {
         setMapLocation(location);
-        setMapZoom(15);
+        setMapZoom(18);
         setMapTilt(45);
         auth.updateUserLocation(location.lat, location.lng);
       }
@@ -478,6 +485,16 @@ export default function HomeScreen() {
                 <Animated.View style={[styles.buttonContainer, { opacity: buttonFade }]}>
                   <GlassmorphicButton label="Dive In" onPress={handleHelpPress} />
                   <BouncingArrow />
+                  <Pressable
+                    onPress={() => setShowBusinessPortal(true)}
+                    style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open business portal"
+                  >
+                    <Text style={{ fontFamily: FONTS.regular, fontSize: 14 * uiScale, color: 'rgba(255,255,255,0.45)', letterSpacing: 0.5 }}>
+                      Are you a business?
+                    </Text>
+                  </Pressable>
                 </Animated.View>
               )}
             </Pressable>
@@ -489,8 +506,8 @@ export default function HomeScreen() {
                 <div style={{
                   position: 'absolute' as const, inset: 0, zIndex: 0,
                 }}>
-                  <Screen2Map location={mapLocation} zoom={mapZoom} tilt={mapTilt} interactive={showClientTabs} markers={mapMarkers} />
-                  {showClientTabs && mapLocation && <MapAvatar />}
+                  <Screen2Map location={mapLocation} zoom={mapZoom} tilt={mapTilt} interactive={showClientTabs} markers={mapMarkers} onZoomStart={() => setMapBlurVisible(false)} onZoomComplete={() => setMapZoomComplete(true)} />
+                  {showClientTabs && mapLocation && mapZoomComplete && <MapAvatar />}
                   <div style={{
                     position: 'absolute' as const, inset: 0,
                     background: 'rgba(33, 33, 33, 0.82)',
@@ -538,6 +555,11 @@ export default function HomeScreen() {
           <EmployeeLogin visible={empPanelVisible} onBack={handleCloseEmpPanel} />
         </View>
       </Animated.View>
+
+      {/* Business Portal overlay */}
+      {showBusinessPortal && (
+        <BusinessPortal onClose={() => setShowBusinessPortal(false)} />
+      )}
     </View>
   );
 }
