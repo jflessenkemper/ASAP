@@ -98,6 +98,34 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     return () => clearTimeout(timer);
   }, []);
 
+  // Re-init if map div becomes visible but map wasn't created (off-screen at mount)
+  // Also trigger resize if map exists but rendered on a zero-size div
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
+    if (!mapDivRef.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!mapRef.current) {
+            const delay = isAppleDevice ? 2000 : 0;
+            setTimeout(() => {
+              if (!mapRef.current) initGoogleMap();
+            }, delay);
+          } else {
+            // Map was initialized off-screen — trigger resize to fix blank tiles
+            const google = (window as any).google;
+            if (google?.maps?.event) {
+              google.maps.event.trigger(mapRef.current, 'resize');
+            }
+          }
+        }
+      },
+      { threshold: 0.01 },
+    );
+    observer.observe(mapDivRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   const initGoogleMap = () => {
     // Inject CSS to hide Google Maps branding / controls
     const styleId = 'screen2-map-hide-ui';
