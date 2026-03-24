@@ -5,12 +5,18 @@ substitutions:
   _REGION: australia-southeast1
   _SERVICE_NAME: asap
   _REPO_NAME: asap
+  _GOOGLE_MAPS_KEY: AIzaSyD_53av1UKj7KF1WunJp2vxf-2yr-mMAkQ
+  _GOOGLE_MAPS_ID: 3fe46109bcc2ed9619385395
 
 steps:
   # Build the Docker image
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'build'
+      - '--build-arg'
+      - 'EXPO_PUBLIC_GOOGLE_MAPS_KEY=${_GOOGLE_MAPS_KEY}'
+      - '--build-arg'
+      - 'EXPO_PUBLIC_GOOGLE_MAPS_ID=${_GOOGLE_MAPS_ID}'
       - '-t'
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
       - '-t'

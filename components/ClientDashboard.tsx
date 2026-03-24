@@ -1613,29 +1613,9 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
   const swipeStartY = useRef<number | null>(null);
   const swipeDeltaY = useRef(new Animated.Value(0)).current;
 
-  // Welcome
-  const [showWelcome, setShowWelcome] = useState(() => {
-    try { return typeof localStorage !== 'undefined' && !localStorage.getItem('asap_welcome_seen'); } catch { return false; }
-  });
-  const welcomeFade = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, []);
-
-  useEffect(() => {
-    if (showWelcome) {
-      welcomeFade.setValue(0);
-      Animated.timing(welcomeFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-    }
-  }, [showWelcome]);
-
-  const dismissWelcome = () => {
-    Animated.timing(welcomeFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
-      setShowWelcome(false);
-      try { localStorage.setItem('asap_welcome_seen', '1'); } catch {}
-    });
-  };
 
   // ── Search ──
   const handleSearch = useCallback(async (query: string) => {
@@ -1726,12 +1706,11 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (showWelcome) { dismissWelcome(); return; }
       if (activePanel) { closePanel(); }
     };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [showWelcome, activePanel, closePanel]);
+  }, [activePanel, closePanel]);
 
   const showSignInForSave = useCallback(() => {
     setSignInMessage('Sign in to save items');
@@ -1822,42 +1801,6 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
         isLoading={searchLoading}
       />
 
-      {/* ════ WELCOME OVERLAY ════ */}
-      {showWelcome && (
-        <Animated.View style={[styles.welcomeOverlay, { opacity: welcomeFade }]} pointerEvents="box-none">
-          <Pressable style={styles.welcomeBackdrop} onPress={dismissWelcome} accessibilityLabel="Close welcome overlay" />
-          <View style={styles.welcomeCard}>
-            <Text style={styles.welcomeTitle}>Welcome to ASAP</Text>
-            <View style={styles.welcomeFeatures}>
-              <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>🔍</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Search anything</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Find tradies, fuel, products — all from one search</Text>
-                </View>
-              </View>
-              <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>🎙️</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Voice search</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Tap the mic and speak your request</Text>
-                </View>
-              </View>
-              <View style={styles.welcomeFeature}>
-                <Text style={styles.welcomeEmoji}>🗺️</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.welcomeFeatureTitle}>Map-first</Text>
-                  <Text style={styles.welcomeFeatureDesc}>Results pinned on the map near you</Text>
-                </View>
-              </View>
-            </View>
-            <Pressable style={styles.welcomeBtn} onPress={dismissWelcome} accessibilityRole="button">
-              <Text style={styles.welcomeBtnText}>Get started</Text>
-            </Pressable>
-          </View>
-        </Animated.View>
-      )}
-
       {/* Sign-in modal */}
       <SignInModal
         visible={signInVisible}
@@ -1870,74 +1813,6 @@ export default function ClientDashboard({ onMarkersChange, mapLocation }: { onMa
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
-  welcomeOverlay: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 50,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  welcomeBackdrop: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  welcomeCard: {
-    backgroundColor: 'rgba(30,30,30,0.95)',
-    borderRadius: 20,
-    padding: 28,
-    marginHorizontal: 24,
-    maxWidth: 400,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  welcomeTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 24,
-    color: '#fff',
-    textAlign: 'center',
-    marginBottom: 24,
-    letterSpacing: 1,
-  },
-  welcomeFeatures: {
-    gap: 16,
-    marginBottom: 24,
-  },
-  welcomeFeature: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 12,
-    padding: 14,
-  },
-  welcomeEmoji: {
-    fontSize: 28,
-  },
-  welcomeFeatureTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 16,
-    color: '#fff',
-    marginBottom: 2,
-  },
-  welcomeFeatureDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.78)',
-  },
-  welcomeBtn: {
-    backgroundColor: '#388E3C',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  welcomeBtnText: {
-    fontFamily: FONTS.bold,
-    fontSize: 17,
-    color: '#fff',
-    letterSpacing: 1,
-  },
   sheet: {
     position: 'absolute',
     left: 12,

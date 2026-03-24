@@ -154,9 +154,10 @@ const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
     bottom: 36,
-    left: 16,
-    right: 16,
+    left: 0,
+    right: 0,
     zIndex: 20,
+    alignItems: 'center',
   },
   bar: {
     flexDirection: 'row',
@@ -167,6 +168,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
+    width: '90%',
+    maxWidth: 460,
     // @ts-ignore — web only
     backdropFilter: 'blur(24px)',
     // @ts-ignore

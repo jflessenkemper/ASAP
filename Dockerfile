@@ -2,6 +2,12 @@
 FROM node:20-slim AS frontend
 WORKDIR /app
 
+# Client-side env vars baked into JS bundle at build time
+ARG EXPO_PUBLIC_GOOGLE_MAPS_KEY
+ARG EXPO_PUBLIC_GOOGLE_MAPS_ID
+ENV EXPO_PUBLIC_GOOGLE_MAPS_KEY=$EXPO_PUBLIC_GOOGLE_MAPS_KEY
+ENV EXPO_PUBLIC_GOOGLE_MAPS_ID=$EXPO_PUBLIC_GOOGLE_MAPS_ID
+
 COPY package.json package-lock.json ./
 RUN npm ci
 
