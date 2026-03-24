@@ -32,41 +32,42 @@ steps:
 
   # Run database migrations
   - name: 'gcr.io/cloud-builders/docker'
+    entrypoint: bash
     args:
-      - 'run'
-      - '--rm'
-      - '--workdir'
-      - '/app/server'
-      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
-      - 'node'
-      - '-e'
+      - '-c'
       - |
-        const { Pool } = require('pg');
-        const fs = require('fs');
-        const path = require('path');
-        const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-        const dir = path.join('/app', 'server', 'src', 'db', 'migrations');
-        const files = fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
-        (async () => {
-          await pool.query('CREATE TABLE IF NOT EXISTS applied_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())');
-          for (const file of files) {
-            const { rows } = await pool.query('SELECT 1 FROM applied_migrations WHERE filename = $1', [file]);
-            if (rows.length === 0) {
-              const sql = fs.readFileSync(path.join(dir, file), 'utf-8');
-              const client = await pool.connect();
-              try {
-                await client.query('BEGIN');
-                await client.query(sql);
-                await client.query('INSERT INTO applied_migrations (filename) VALUES ($1)', [file]);
-                await client.query('COMMIT');
-                console.log('Applied:', file);
-              } catch (err) { await client.query('ROLLBACK'); throw err; }
-              finally { client.release(); }
-            } else { console.log('Skipped:', file); }
-          }
-          await pool.end();
-          console.log('Migrations complete.');
-        })().catch(e => { console.error('Migration failed:', e.message); process.exit(1); });
+        docker run --rm \
+          --workdir /app/server \
+          -e "DATABASE_URL=$$DATABASE_URL" \
+          ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA \
+          node -e '
+            const { Pool } = require("pg");
+            const fs = require("fs");
+            const path = require("path");
+            const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+            const dir = path.join("/app", "server", "src", "db", "migrations");
+            const files = fs.readdirSync(dir).filter(f => f.endsWith(".sql")).sort();
+            (async () => {
+              await pool.query("CREATE TABLE IF NOT EXISTS applied_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT NOW())");
+              for (const file of files) {
+                const { rows } = await pool.query("SELECT 1 FROM applied_migrations WHERE filename = $1", [file]);
+                if (rows.length === 0) {
+                  const sql = fs.readFileSync(path.join(dir, file), "utf-8");
+                  const client = await pool.connect();
+                  try {
+                    await client.query("BEGIN");
+                    await client.query(sql);
+                    await client.query("INSERT INTO applied_migrations (filename) VALUES ($1)", [file]);
+                    await client.query("COMMIT");
+                    console.log("Applied:", file);
+                  } catch (err) { await client.query("ROLLBACK"); throw err; }
+                  finally { client.release(); }
+                } else { console.log("Skipped:", file); }
+              }
+              await pool.end();
+              console.log("Migrations complete.");
+            })().catch(e => { console.error("Migration failed:", e.message); process.exit(1); });
+          '
     secretEnv: ['DATABASE_URL']
 
   # Deploy to Cloud Run (env vars & secrets already configured via gcp-setup.sh)
