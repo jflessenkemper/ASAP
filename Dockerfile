@@ -18,6 +18,11 @@ RUN npx expo export --platform web
 FROM node:20-slim AS server
 WORKDIR /app/server
 
+# @discordjs/opus needs python3 + build tools for native compilation
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY server/package.json server/package-lock.json ./
 RUN npm ci
 
