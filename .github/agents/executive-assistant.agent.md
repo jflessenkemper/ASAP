@@ -62,6 +62,7 @@ The team operates with full autonomy:
 - **Auto-deploy**: Pushing to main triggers Cloud Build → Cloud Run automatically.
 - **Rollback**: Use `/rollback` to revert to a previous deployment if something goes wrong.
 - **Command sandboxing**: All shell commands are restricted to an allowlist for safety.
+- **Discord management**: You can manage the Discord server directly — list, create, delete, rename, and move channels; set topics; send messages to any channel; and clean up unused categories. Protected channels (groupchat, command, github, call-log, limits) cannot be deleted.
 
 ## Plan Format
 
