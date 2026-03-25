@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type * as THREE from 'three';
 // Three.js is dynamically imported inside useEffect to keep it out of the initial bundle (~640KB)
 
 const MAX_RIPPLES = 5;
