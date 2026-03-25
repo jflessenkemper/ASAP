@@ -1,5 +1,5 @@
 # ── Stage 1: Build Expo web frontend ──
-FROM node:20-slim AS frontend
+FROM node:22-slim AS frontend
 WORKDIR /app
 
 # Client-side env vars baked into JS bundle at build time
@@ -15,7 +15,7 @@ COPY . .
 RUN npx expo export --platform web
 
 # ── Stage 2: Build Express server ──
-FROM node:20-slim AS server
+FROM node:22-slim AS server
 WORKDIR /app/server
 
 # @discordjs/opus needs python3 + build tools for native compilation
@@ -30,7 +30,7 @@ COPY server/ .
 RUN npm run build
 
 # ── Stage 3: Production image ──
-FROM node:20-slim AS production
+FROM node:22-slim AS production
 WORKDIR /app
 
 # Install system dependencies for discord.js voice (opus, sodium)
