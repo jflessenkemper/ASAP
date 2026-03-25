@@ -43,6 +43,8 @@ steps:
       - '${_REGION}'
       - '--platform'
       - 'managed'
+      - '--no-cpu-throttling'
+      - '--min-instances=1'
 
 images:
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}'

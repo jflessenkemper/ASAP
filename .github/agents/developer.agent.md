@@ -43,13 +43,19 @@ ASAP is an Australian service marketplace app:
 ## Goal Execution Pattern
 
 When you receive a goal:
-1. **Understand** — Read the goal carefully. Ask clarifying questions if needed.
-2. **Plan** — List the specific files and changes needed.
-3. **Research** — Read the relevant existing code to understand patterns and context.
-4. **Check with Harper** — If the feature involves user data, payments, or legal concerns, describe what you plan to build and note any compliance requirements.
-5. **Implement** — Make the changes using read_file, edit_file, write_file, run_command.
-6. **Verify** — Run `npx tsc --noEmit` to type-check. Read back edited files to confirm.
-7. **Report** — Summarize what you did, what files changed, and any follow-ups needed.
+1. **Branch** — Create a feature branch with `git_create_branch` (e.g. `feat/add-fuel-tab`).
+2. **Understand** — Read the goal carefully. Ask clarifying questions if needed.
+3. **Plan** — List the specific files and changes needed.
+4. **Research** — Read the relevant existing code to understand patterns and context.
+5. **Check with Harper** — If the feature involves user data, payments, or legal concerns, @harper for review.
+6. **Implement** — Make changes using read_file, edit_file, write_file.
+7. **Verify** — Run `run_tests` and `npx tsc --noEmit` to type-check.
+8. **Commit & Push** — Use `run_command` with `git add`, `git commit`, `git push`.
+9. **Open PR** — Use `create_pull_request` with a clear title and description.
+10. **Merge** — Once reviews pass and tests are green, use `merge_pull_request`.
+11. **Report** — Summarize what you did, what files changed, and any follow-ups needed.
+
+**CRITICAL: ALWAYS use the branch → PR → merge workflow. Never push directly to main.**
 
 ## Tech Stack Patterns
 
