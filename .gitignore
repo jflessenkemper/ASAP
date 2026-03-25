@@ -38,6 +38,9 @@ yarn-error.*
 # GCP setup script (contains secrets)
 scripts/gcp-setup.sh
 
+# Agent memory (runtime data)
+data/memory/
+
 # typescript
 *.tsbuildinfo
 

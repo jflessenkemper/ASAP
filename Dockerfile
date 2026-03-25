@@ -28,6 +28,14 @@ RUN npm run build
 FROM node:20-slim AS production
 WORKDIR /app
 
+# Install system dependencies for discord.js voice (opus, sodium)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    python3 \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install production server deps only
 COPY server/package.json server/package-lock.json ./server/
 RUN cd server && npm ci --omit=dev
@@ -37,6 +45,9 @@ COPY --from=server /app/server/dist ./server/dist
 
 # Copy migration SQL files (needed at runtime)
 COPY server/src/db/migrations ./server/src/db/migrations
+
+# Copy agent system prompt files (needed by Discord bot)
+COPY .github/agents/*.agent.md ./.github/agents/
 
 # Copy Expo web build
 COPY --from=frontend /app/dist ./dist
