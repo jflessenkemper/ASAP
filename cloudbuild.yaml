@@ -47,7 +47,7 @@ steps:
       - '--min-instances=1'
 
   # Trigger screenshot capture after deploy (wait for service to stabilize)
-  - name: 'gcr.io/cloud-builders/curl'
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
       - '-c'
