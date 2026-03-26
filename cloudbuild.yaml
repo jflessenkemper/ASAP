@@ -45,6 +45,8 @@ steps:
       - 'managed'
       - '--no-cpu-throttling'
       - '--min-instances=1'
+      - '--memory=1Gi'
+      - '--cpu=1'
 
   # Trigger screenshot capture after deploy (wait for service to stabilize)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
