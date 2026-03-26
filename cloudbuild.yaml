@@ -46,6 +46,20 @@ steps:
       - '--no-cpu-throttling'
       - '--min-instances=1'
 
+  # Trigger screenshot capture after deploy (wait for service to stabilize)
+  - name: 'gcr.io/cloud-builders/curl'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        sleep 30
+        SERVICE_URL=$(gcloud run services describe ${_SERVICE_NAME} --region=${_REGION} --format='value(status.url)' 2>/dev/null || echo '')
+        if [ -n "$$SERVICE_URL" ]; then
+          curl -s -X POST "$$SERVICE_URL/api/webhooks/build-complete" \
+            -H "Content-Type: application/json" \
+            -d "{\"commitSha\": \"$COMMIT_SHA\"}" || true
+        fi
+
 images:
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}'
 

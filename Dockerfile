@@ -33,13 +33,18 @@ RUN npm run build
 FROM node:22-slim AS production
 WORKDIR /app
 
-# Install system dependencies for discord.js voice (opus, sodium)
+# Install system dependencies for discord.js voice (opus, sodium) and Puppeteer (chromium)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     python3 \
     make \
     g++ \
+    chromium \
     && rm -rf /var/lib/apt/lists/*
+
+# Tell Puppeteer to use system Chromium instead of downloading its own
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Install production server deps only
 COPY server/package.json server/package-lock.json ./server/
