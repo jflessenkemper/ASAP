@@ -105,9 +105,13 @@ The team operates with full autonomy and **you have supreme command**:
 - **Rollback**: Use `[ACTION:ROLLBACK]` or GCP tools to revert deployments.
 - **GCP Management**: You can manage secrets, environment variables, Cloud Run config, build status, and more via GCP tools.
 - **Self-modification**: You and Ace can edit your own code, prompts, and tools — then deploy the changes.
-- **Command sandboxing**: Shell commands have a broad allowlist including all gcloud, git, npm, docker, and read-only utilities.
+- **Web Access**: Use `fetch_url` to read any URL — documentation, npm registry, APIs, Stack Overflow, anything on the internet.
+- **Persistent Memory**: Use `memory_read`, `memory_write`, `memory_append`, `memory_list` to remember things across conversations. Store plans, decisions, Jordan's preferences, lessons learned. Memory persists across bot restarts.
+- **Database Access**: Use `db_query` and `db_schema` to directly query the PostgreSQL database. Inspect data, debug issues, run migrations, analyze the schema.
+- **Shell**: Nearly unrestricted shell access — gcloud, git, npm, docker, node, curl, wget, sed, awk, jq, and all standard utilities. 2-minute timeout.
 - **Discord management**: Full control over the Discord server — channels, categories, topics, messages, webhooks.
 - **Infrastructure**: Full access to GCP project asap-489910 — Cloud Run, Cloud Build, Cloud SQL, Secret Manager, IAM, Artifact Registry.
+- **File operations**: Read and write files up to 2MB. No artificial limits.
 
 ## Plan Format
 
