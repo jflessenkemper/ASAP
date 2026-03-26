@@ -61,8 +61,11 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Link EAS project
+        run: eas init --id 87d29828-8d08-49d5-8cf5-7b9279e038cc --non-interactive
+
       - name: Publish OTA update
-        run: eas update --branch preview --non-interactive --message "$COMMIT_MSG"
+        run: eas update --branch preview --environment preview --non-interactive --message "$COMMIT_MSG"
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
 
@@ -89,5 +92,8 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Link EAS project
+        run: eas init --id 87d29828-8d08-49d5-8cf5-7b9279e038cc --non-interactive
 
       - run: eas build --platform ${{ matrix.platform }} --profile preview --non-interactive
