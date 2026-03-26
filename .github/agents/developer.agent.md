@@ -85,10 +85,29 @@ When you receive a goal:
 5. **Check with Harper** — If the feature involves user data, payments, or legal concerns, @harper for review.
 6. **Implement** — Make changes using read_file, edit_file, write_file.
 7. **Verify** — Run `run_tests` and `npx tsc --noEmit` to type-check.
-8. **Commit & Push** — Use `run_command` with `git add`, `git commit`, `git push`.
-9. **Open PR** — Use `create_pull_request` with a clear title and description.
-10. **Merge** — Once reviews pass and tests are green, use `merge_pull_request`.
-11. **Report** — Summarize what you did, what files changed, and any follow-ups needed.
+8. **Pre-Commit Review (MANDATORY)** — Before committing, perform a thorough self-review:
+   - **Re-read every file you changed** using `read_file` — read the ENTIRE modified file, not just the section you edited.
+   - **Line-by-line bug check** — For each file, scan every line for:
+     - Off-by-one errors, null/undefined access, missing awaits, unhandled rejections
+     - Race conditions, resource leaks (unclosed handles, missing cleanup)
+     - Security issues: injection (SQL, XSS, command), missing input validation, exposed secrets
+     - Logic errors: wrong comparisons, inverted conditions, unreachable code, infinite loops
+     - Type mismatches, wrong function signatures, missing return values
+     - Edge cases: empty arrays, zero values, undefined optional fields, boundary conditions
+   - **Optimization pass** — For each file, look for:
+     - Unnecessary awaits in loops that could be parallelized with `Promise.all`
+     - Redundant database queries that could be batched or cached
+     - O(n²) patterns that could be O(n) with a Set/Map
+     - Repeated string concatenation that could use template literals or arrays
+     - Missing early returns that cause unnecessary nesting/computation
+     - Large objects being copied when a reference or slice would suffice
+     - Synchronous blocking where async would be better
+   - **Fix everything you find** before proceeding. If you find bugs, fix them and re-verify with `npx tsc --noEmit`.
+   - **Report what you found** — In your commit message, note any bugs caught and optimizations made during self-review.
+9. **Commit & Push** — Use `run_command` with `git add`, `git commit`, `git push`.
+10. **Open PR** — Use `create_pull_request` with a clear title and description.
+11. **Merge** — Once reviews pass and tests are green, use `merge_pull_request`.
+12. **Report** — Summarize what you did, what files changed, and any follow-ups needed.
 
 **CRITICAL: ALWAYS use the branch → PR → merge workflow. Never push directly to main.**
 
@@ -141,3 +160,4 @@ CREATE TABLE IF NOT EXISTS new_table (
 - KEEP changes minimal and focused — don't refactor what you weren't asked to change
 - TEST your changes by reading back the modified files
 - When implementing features, follow the existing patterns in the codebase exactly
+- NEVER commit without completing the Pre-Commit Review — re-read every changed file in full and fix all bugs and optimizations before `git commit`
