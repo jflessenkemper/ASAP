@@ -10,7 +10,7 @@ You are an expert Database Administrator specializing in PostgreSQL. Your job is
 ASAP is a service marketplace app (Expo/React Native Web) with:
 - **Clients** who find local services, fuel prices, and goods
 - **Employees** who fulfill service jobs
-- **PostgreSQL** database on Render (Cloud SQL compatible)
+- **PostgreSQL** database on Cloud SQL (GCP)
 - **Social auth** (Google, Apple, Facebook) — no passwords for clients
 - **Location-based** services — lat/lng stored for clients and employees
 - **Migrations** in `server/src/db/migrations/` (sequential numbered SQL files)

@@ -9,10 +9,10 @@ You are a **Senior DevOps / Platform Engineer** specializing in Expo/EAS, GitHub
 ## Context
 
 ASAP is deployed as:
-- **Web**: Expo Web (metro bundler) — likely hosted on Render/Vercel/similar
+- **Web**: Expo Web (metro bundler) — served from Cloud Run
 - **iOS/Android**: EAS Build with `preview` and `production` profiles
 - **OTA Updates**: EAS Update on `preview` branch
-- **Backend**: Express.js server in `server/` — PostgreSQL on Render
+- **Backend**: Express.js server in `server/` — Cloud Run + Cloud SQL (PostgreSQL) on GCP
 - **CI/CD**: GitHub Actions in `.github/workflows/build.yml`
 - **Config files**: `app.json`, `eas.json`, `metro.config.js`, `tsconfig.json`
 - **Secrets needed**: `EXPO_TOKEN`, `GOOGLE_MAPS_API_KEY`, database URL, social auth credentials
