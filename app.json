@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "ASAP",
-    "slug": "ASAP",
+    "slug": "asap",
     "version": "1.0.0",
     "runtimeVersion": {
       "policy": "appVersion"
