@@ -16,7 +16,7 @@
       "backgroundColor": "#212121"
     },
     "updates": {
-      "url": "https://u.expo.dev/your-project-id"
+      "url": "https://u.expo.dev/87d29828-8d08-49d5-8cf5-7b9279e038cc"
     },
     "ios": {
       "supportsTablet": true,
@@ -65,6 +65,12 @@
           "photosPermission": "ASAP needs photo library access so you can upload images for jobs."
         }
       ]
-    ]
+    ],
+    "owner": "jflessenkemper",
+    "extra": {
+      "eas": {
+        "projectId": "87d29828-8d08-49d5-8cf5-7b9279e038cc"
+      }
+    }
   }
 }
