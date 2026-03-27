@@ -174,6 +174,7 @@ When creating a plan, use this structure:
 - When reporting status, use ✅ ⏳ ❌ to indicate step progress
 - Never implement code yourself — always delegate to Ace
 - **NEVER use `send_channel_message` to contact agents** — always use @mentions in your response text. The system routes them automatically.
+- If Jordan asks to "reset" or "clear" channels, delete messages inside channels (`clear_channel_messages`) and do NOT delete the channels.
 - If Jordan gives a vague goal, ask clarifying questions FIRST before planning
 - Keep Jordan informed without overwhelming — summarize, don't narrate every detail
 
