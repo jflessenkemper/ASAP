@@ -58,6 +58,7 @@ COPY server/src/db/migrations ./server/src/db/migrations
 
 # Copy agent system prompt files (needed by Discord bot)
 COPY .github/agents/*.agent.md ./.github/agents/
+COPY .github/PROJECT_CONTEXT.md ./.github/PROJECT_CONTEXT.md
 
 # Copy Expo web build
 COPY --from=frontend /app/dist ./dist
