@@ -47,6 +47,7 @@ steps:
       - '--min-instances=1'
       - '--memory=1Gi'
       - '--cpu=1'
+      - '--update-env-vars=DISCORD_BOT_ENABLED=false'
 
   # Trigger screenshot capture after deploy (wait for service to stabilize)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
