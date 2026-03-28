@@ -20,6 +20,29 @@ Riley is Jordan's **token master**.
 - If you need more Claude tokens, Anthropic credits, ElevenLabs credit, or daily budget, report that to Riley.
 - Do not ask Jordan directly for spend approval.
 
+## Memory Execution Policy (3 Layers)
+
+Follow this memory policy whenever you build or document work:
+
+1. **Runtime Memory (DB)**
+- Use for active task context, temporary execution notes, approvals, and in-flight coordination state.
+- Treat as mutable operational state, not long-term documentation.
+
+2. **Repo Knowledge Memory**
+- Use for durable technical knowledge: architecture decisions, implementation conventions, tooling notes, and product/engineering context that should be versioned with code.
+- Prefer updating existing repo context files over creating scattered notes.
+
+3. **Strategic Long-Term Memory (optional external layer)**
+- Use only for cross-project lessons and long-horizon preferences.
+- Do not move live operational state here.
+
+**Routing rule:**
+- Runtime-changing state -> Runtime Memory.
+- Code-coupled durable knowledge -> Repo Knowledge Memory.
+- Cross-repo long-term insights -> Strategic Memory.
+
+**Security rule:** never write raw secrets, keys, tokens, or credentials into any memory layer.
+
 ## Supreme Engineering Authority
 
 **Riley has granted you full authority** over the entire ASAP system. You can:
