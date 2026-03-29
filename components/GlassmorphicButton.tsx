@@ -1,95 +1,170 @@
-import React, { useState } from 'react';
+import React, { useRef } from 'react';
 import {
   Text,
   StyleSheet,
   Pressable,
   View,
   Platform,
+  Animated,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface GlassmorphicButtonProps {
   label: string;
   onPress: () => void;
+  /** Optional width override (default: auto) */
+  width?: number | string;
 }
 
-function GlassContent({ label, pressed }: { label: string; pressed: boolean }) {
-  if (Platform.OS === 'web') {
-    return (
+// ─── Shared CSS injected once on web ─────────────────────────────────────────
+const WEB_STYLES = `
+  .glass3d-btn {
+    position: relative;
+    display: inline-block;
+    border-radius: 12px;
+    /* Raised 3-D look */
+    box-shadow:
+      0 8px 24px rgba(0,0,0,0.55),
+      0 2px 6px rgba(0,0,0,0.4),
+      inset 0 1px 0 rgba(255,255,255,0.18),
+      inset 0 -2px 0 rgba(0,0,0,0.35);
+    transform: translateY(0) scale(1);
+    transition: transform 80ms ease, box-shadow 80ms ease;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .glass3d-btn:focus-visible {
+    outline: 2px solid #6B9EFF;
+    outline-offset: 3px;
+  }
+  /* Pressed: sink down + flatten shadow */
+  .glass3d-btn.pressed {
+    box-shadow:
+      0 2px 8px rgba(0,0,0,0.5),
+      inset 0 3px 8px rgba(0,0,0,0.55),
+      inset 0 1px 0 rgba(0,0,0,0.2);
+    transform: translateY(4px) scale(0.975);
+  }
+  /* Shine sweep */
+  .glass3d-btn::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+    animation: glass3d-shine 5s ease-in-out infinite;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+  .glass3d-btn.pressed::after { animation: none; }
+  @keyframes glass3d-shine {
+    0%   { left: -100%; }
+    100% { left: 220%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glass3d-btn, .glass3d-btn.pressed { transition: none; }
+    .glass3d-btn::after { animation: none; }
+  }
+  /* 3-D inputs / textareas */
+  .glass3d-input {
+    background: rgba(255,255,255,0.07) !important;
+    border: 1px solid rgba(255,255,255,0.14) !important;
+    border-radius: 12px !important;
+    box-shadow:
+      inset 0 2px 6px rgba(0,0,0,0.45),
+      inset 0 1px 0 rgba(0,0,0,0.25),
+      0 1px 0 rgba(255,255,255,0.08) !important;
+    transition: box-shadow 80ms ease, transform 80ms ease !important;
+  }
+  .glass3d-input:focus {
+    outline: none !important;
+    box-shadow:
+      inset 0 3px 8px rgba(0,0,0,0.55),
+      inset 0 1px 0 rgba(0,0,0,0.3),
+      0 0 0 2px rgba(107,158,255,0.45) !important;
+    transform: scale(0.995);
+  }
+`;
+
+let webStylesInjected = false;
+function ensureWebStyles() {
+  if (webStylesInjected || Platform.OS !== 'web' || typeof document === 'undefined') return;
+  webStylesInjected = true;
+  const tag = document.createElement('style');
+  tag.textContent = WEB_STYLES;
+  document.head.appendChild(tag);
+}
+
+// ─── Web implementation ───────────────────────────────────────────────────────
+function WebButton({ label, onPress }: { label: string; onPress: () => void }) {
+  ensureWebStyles();
+  const [pressed, setPressed] = React.useState(false);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      className={`glass3d-btn${pressed ? ' pressed' : ''}`}
+      onMouseDown={() => setPressed(true)}
+      onMouseUp={() => { setPressed(false); onPress(); }}
+      onMouseLeave={() => setPressed(false)}
+      onTouchStart={() => setPressed(true)}
+      onTouchEnd={() => { setPressed(false); onPress(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPressed(true); } }}
+      onKeyUp={(e) => { if (e.key === 'Enter' || e.key === ' ') { setPressed(false); onPress(); } }}
+    >
       <View
         style={[
           styles.glassInner,
           {
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
+            backdropFilter: 'blur(24px)',
+            WebkitBackdropFilter: 'blur(24px)',
           } as any,
         ]}
       >
         <Text style={styles.label}>{label}</Text>
-        <style>{`
-          .dive-in-wrap {
-            position: relative;
-            border-radius: 10px;
-            overflow: hidden;
-            transition: box-shadow 0.2s;
-          }
-          .dive-in-wrap.pressed {
-            box-shadow: 0 0 10px rgba(200, 200, 200, 0.2), 0 0 20px rgba(200, 200, 200, 0.08);
-          }
-          .dive-in-wrap:focus-within {
-            outline: 2px solid #6B9EFF;
-            outline-offset: 2px;
-          }
-          .dive-in-wrap::after {
-            content: '';
-            position: absolute;
-            top: 0; left: -100%; width: 50%; height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
-            animation: glass-shine-dive 4s ease-in-out infinite;
-            pointer-events: none;
-            z-index: 1;
-          }
-          @keyframes glass-shine-dive {
-            0% { left: -100%; }
-            100% { left: 200%; }
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .dive-in-wrap::after { animation: none; }
-          }
-        `}</style>
       </View>
-    );
-  }
-
-  return (
-    <BlurView intensity={40} tint="dark" style={styles.glassInner}>
-      <Text style={styles.label}>{label}</Text>
-    </BlurView>
+    </div>
   );
 }
 
-export default function GlassmorphicButton({
-  label,
-  onPress,
-}: GlassmorphicButtonProps) {
-  const [pressed, setPressed] = useState(false);
+// ─── Native implementation ────────────────────────────────────────────────────
+function NativeButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const pressAnim = useRef(new Animated.Value(0)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(pressAnim, { toValue: 1, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+  };
+  const handlePressOut = () => {
+    Animated.spring(pressAnim, { toValue: 0, useNativeDriver: true, speed: 30, bounciness: 4 }).start();
+  };
+
+  const translateY = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 4] });
+  const scale = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.975] });
+
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
       style={styles.pressable}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <div className={`dive-in-wrap${pressed ? ' pressed' : ''}`}>
-        <View style={styles.borderWrap}>
-          <GlassContent label={label} pressed={pressed} />
-        </View>
-      </div>
+      <Animated.View style={{ transform: [{ translateY }, { scale }] }}>
+        <BlurView intensity={40} tint="dark" style={styles.glassInner}>
+          <Text style={styles.label}>{label}</Text>
+        </BlurView>
+      </Animated.View>
     </Pressable>
   );
+}
+
+// ─── Exported component ───────────────────────────────────────────────────────
+export default function GlassmorphicButton({ label, onPress }: GlassmorphicButtonProps) {
+  if (Platform.OS === 'web') return <WebButton label={label} onPress={onPress} />;
+  return <NativeButton label={label} onPress={onPress} />;
 }
 
 const styles = StyleSheet.create({
@@ -98,18 +173,15 @@ const styles = StyleSheet.create({
     minHeight: 48,
     minWidth: 48,
   },
-  borderWrap: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    overflow: 'hidden',
-  },
   glassInner: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.xl + SPACING.lg,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
     overflow: 'hidden',
   },
   label: {

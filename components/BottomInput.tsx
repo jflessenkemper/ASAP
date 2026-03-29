@@ -23,8 +23,8 @@ export default function BottomInput({
 }: BottomInputProps) {
   const inputStyle: React.CSSProperties = {
     width: '100%',
-    background: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
+    background: 'rgba(255, 255, 255, 0.07)',
+    border: '1px solid rgba(255, 255, 255, 0.14)',
     borderRadius: 12,
     color: 'rgba(255, 255, 255, 0.9)',
     fontFamily: FONTS.regular,
@@ -34,6 +34,9 @@ export default function BottomInput({
     outline: 'none',
     backdropFilter: 'blur(20px)',
     WebkitBackdropFilter: 'blur(20px)',
+    // 3-D inset pressed look
+    boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.45), inset 0 1px 0 rgba(0,0,0,0.25), 0 1px 0 rgba(255,255,255,0.08)',
+    transition: 'box-shadow 80ms ease, transform 80ms ease',
   };
 
   const content = type === 'textarea' ? (
