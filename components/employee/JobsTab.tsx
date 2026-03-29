@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert, Platform, RefreshControl } from 'react-native';
 import { COLORS, FONTS, SPACING } from '../../constants/theme';
 import * as api from '../../services/api';
 import usePageVisible from '../../hooks/usePageVisible';
@@ -177,6 +177,8 @@ export default function JobsTab() {
   const [jobs, setJobs] = useState<api.Job[]>([]);
   const [selectedJob, setSelectedJob] = useState<api.Job | null>(null);
   const [timeline, setTimeline] = useState<api.TimelineEntry[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
   const [fetchError, setFetchError] = useState<string | null>(null);
   const fetchJobsRef = useRef<() => void>(() => {});
@@ -186,6 +188,7 @@ export default function JobsTab() {
       setFetchError(null);
       const data = await api.getEmployeeJobs();
       setJobs(data);
+      setLastUpdated(new Date());
       // Refresh selected job if it exists
       if (selectedJob) {
         const updated = data.find(j => j.id === selectedJob.id);
@@ -193,8 +196,15 @@ export default function JobsTab() {
       }
     } catch (err: any) {
       setFetchError(err.message || 'Couldn\u2019t load jobs. Pull down to retry.');
+    } finally {
+      setRefreshing(false);
     }
   }, [selectedJob?.id]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchJobs();
+  }, [fetchJobs]);
 
   fetchJobsRef.current = fetchJobs;
 
@@ -328,7 +338,23 @@ export default function JobsTab() {
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+    <ScrollView 
+      style={styles.scroll} 
+      contentContainerStyle={styles.scrollContent}
+      refreshControl={
+        <RefreshControl 
+          refreshing={refreshing} 
+          onRefresh={onRefresh} 
+          tintColor={COLORS.accent} 
+          colors={[COLORS.accent]} 
+        />
+      }
+    >
+      <Text style={styles.tabHeading}>Jobs</Text>
+      <Text style={styles.lastUpdated}>
+        Last updated: {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
+      </Text>
+
       {fetchError && (
         <View style={{ backgroundColor: 'rgba(239,83,80,0.15)', borderRadius: 8, padding: 10, marginBottom: 12 }}>
           <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#EF5350' }}>{fetchError}</Text>
@@ -398,6 +424,18 @@ export default function JobsTab() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: COLORS.background },
   scrollContent: { padding: SPACING.lg, paddingBottom: 80 },
+  tabHeading: {
+    fontFamily: FONTS.bold,
+    fontSize: 28,
+    color: COLORS.text,
+    marginBottom: 4,
+  },
+  lastUpdated: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.4)',
+    marginBottom: 20,
+  },
   sectionTitle: {
     fontFamily: FONTS.bold,
     fontSize: 22,
