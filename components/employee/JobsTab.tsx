@@ -183,24 +183,6 @@ export default function JobsTab() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const fetchJobsRef = useRef<() => void>(() => {});
 
-  const fetchJobs = useCallback(async () => {
-    try {
-      setFetchError(null);
-      const data = await api.getEmployeeJobs();
-      setJobs(data);
-      setLastUpdated(new Date());
-      // Refresh selected job if it exists
-      if (selectedJob) {
-        const updated = data.find(j => j.id === selectedJob.id);
-        if (updated) setSelectedJob(updated);
-      }
-    } catch (err: any) {
-      setFetchError(err.message || 'Couldn\u2019t load jobs. Pull down to retry.');
-    } finally {
-      setRefreshing(false);
-    }
-  }, [selectedJob?.id]);
-
   const fetchTimeline = useCallback(async (jobId: string) => {
     try {
       const data = await api.getTimeline(jobId);
@@ -208,14 +190,31 @@ export default function JobsTab() {
     } catch { /* timeline fetch is non-critical */ }
   }, []);
 
+  const fetchJobs = useCallback(async () => {
+    try {
+      setFetchError(null);
+      const data = await api.getEmployeeJobs();
+      setJobs(data);
+      setLastUpdated(new Date());
+      // Refresh selected job and its timeline if it exists
+      if (selectedJob) {
+        const updated = data.find(j => j.id === selectedJob.id);
+        if (updated) {
+          setSelectedJob(updated);
+          await fetchTimeline(updated.id);
+        }
+      }
+    } catch (err: any) {
+      setFetchError(err.message || 'Couldn\u2019t load jobs. Pull down to retry.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [selectedJob?.id, fetchTimeline]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await fetchJobs();
-    if (selectedJob) {
-      await fetchTimeline(selectedJob.id);
-    }
-    setRefreshing(false);
-  }, [fetchJobs, selectedJob, fetchTimeline]);
+  }, [fetchJobs]);
 
   useEffect(() => {
     fetchJobsRef.current = fetchJobs;
@@ -452,7 +451,8 @@ const styles = StyleSheet.create({
   lastUpdated: {
     fontFamily: FONTS.regular,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.6)',
+    marginTop: 2,
     marginBottom: 20,
   },
   sectionTitle: {
