@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
 import usePageVisible from '../../hooks/usePageVisible';
+import * as Location from 'expo-location';
 
 // Module-level tracking to prevent duplicate Google Maps script loads
 let googleMapsLoadPromise: Promise<void> | null = null;
@@ -22,27 +23,26 @@ export default function MapTab() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const pageVisible = usePageVisible();
 
-  const findMe = () => {
-    if (typeof window === 'undefined' || !navigator.geolocation) {
+  const findMe = async () => {
+    setLocationError(null);
+    let { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
       setLocationError('Location off');
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const pos = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        mapInstanceRef.current?.panTo(pos);
-        mapInstanceRef.current?.setZoom(15);
-        setLocationError(null);
-      },
-      () => {
-        setLocationError('Location off');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
+    try {
+      let location = await Location.getCurrentPositionAsync({});
+      const pos = {
+        lat: location.coords.latitude,
+        lng: location.coords.longitude,
+      };
+      mapInstanceRef.current?.panTo(pos);
+      mapInstanceRef.current?.setZoom(15);
+    } catch (error) {
+      setLocationError('Location off');
+      console.error('Error getting location', error);
+    }
   };
 
   useEffect(() => {
