@@ -2,6 +2,174 @@ export const API_BASE = process.env.EXPO_PUBLIC_API_URL || (typeof window !== 'u
 
 const FETCH_TIMEOUT_MS = 15000;
 
+// ─── TYPES ──────────────────────────────────────────────────────────────────
+// Added by Ace to fix build errors from incomplete file reconstruction (Round 5)
+
+export interface TimelineEntry {
+  id: string;
+  created_at: string;
+  description: string;
+  evidence_url?: string;
+}
+
+export interface Business {
+  id:string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  service_categories: string[];
+  is_verified: boolean;
+  average_rating?: number;
+  review_count?: number;
+  lat?: number;
+  lng?: number;
+  distanceKm?: number;
+  placeId?: string | null;
+  rating?: number;
+  totalRatings?: number;
+  openNow?: boolean;
+}
+
+export interface ClientUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  avatar_url?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface Job {
+  id: string;
+  client_id: string;
+  employee_id?: string;
+  problem_type: string;
+  description: string;
+  address: string;
+  status: 'pending' | 'assigned' | 'in_progress' | 'paused' | 'completed' | 'cancelled';
+  price: number;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string;
+  is_free?: boolean;
+  total_cost?: number;
+}
+
+export interface FuelPrice {
+    station: string;
+    address: string;
+    price: number;
+    type: string;
+    distance: number;
+}
+
+export interface FuelPriceCard extends FuelPrice {
+  stationLat?: number;
+  stationLng?: number;
+  fuelLabel?: string;
+  station_name?: string;
+  fuel_type?: string;
+  station_brand?: string;
+  pricePerLitre?: number;
+  station_address?: string;
+  distanceKm?: number;
+}
+
+export interface QuoteRequest {
+    id: string;
+    job_id: string;
+    client_id: string;
+    created_at: string;
+    description?: string;
+    quote_price?: number;
+}
+
+export interface BusinessProfile {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    service_categories: string[];
+    is_verified: boolean;
+    access_code?: string;
+}
+
+
+// ─── API FUNCTIONS ──────────────────────────────────────────────────────────
+// Added by Ace to fix build errors (Round 5)
+
+export function removeFavorite(itemId: string) {
+  return request<any>(`/api/favorites/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+}
+
+export function saveFavorite(itemId: string, itemType: string) {
+  return request<any>('/api/favorites', {
+    method: 'POST',
+    body: JSON.stringify({ itemId, itemType }),
+  });
+}
+
+export function getClientJobs() {
+  return request<Job[]>('/api/jobs/client');
+}
+
+export function getTimeline(jobId: string) {
+  return request<TimelineEntry[]>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`);
+}
+
+export function transcribeAudio(formData: Blob | FormData) {
+  return request<{ text: string }>('/api/transcribe', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function findBusinesses(query: string, location: string | number, radius?: number) {
+  return request<{ businesses: Business[] }>(`/api/search/businesses?query=${encodeURIComponent(query)}&location=${encodeURIComponent(location.toString())}&radius=${radius}`);
+}
+
+export function findPublicBusinesses(query: string, location: string, radius?: number) {
+  return publicRequest<{ businesses: Business[], query: string }>(`/api/public/businesses?query=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&radius=${radius}`);
+}
+
+export function geocodeLocation(lat: number | string, lng?: number) {
+  return request<any>(`/api/location/geocode?lat=${lat}&lng=${lng}`);
+}
+
+export function geocodePublic(address: string) {
+  return publicRequest<any>(`/api/public/geocode?address=${encodeURIComponent(address)}`);
+}
+
+export function getSavedBusinesses() {
+  return request<Business[]>('/api/favorites/businesses');
+}
+
+export function getFuelPrices(lat: string | number, lng: string | number, fuelType: string) {
+  return request<FuelPriceCard[]>(`/api/fuel?lat=${lat}&lng=${lng}&type=${fuelType}`);
+}
+
+export function getPublicFuelPrices(lat: string | number, lng?: number, fuelType?: string) {
+  return publicRequest<FuelPriceCard[]>(`/api/public/fuel?lat=${lat}&lng=${lng}&type=${fuelType}`);
+}
+
+export function businessLogin(email: string, accessCode: string) {
+  return request<{ token: string; business: BusinessProfile }>('/api/auth/business/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, accessCode }),
+  });
+}
+
+export function businessRegister(data: { name: string; email: string; phone: string; address: string; service_categories: string[] }) {
+    return request<BusinessProfile>('/api/auth/business/register', {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+}
+
 // In-memory token for native platforms; web uses httpOnly cookies
 let authToken: string | null = null;
 
