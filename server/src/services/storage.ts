@@ -30,3 +30,24 @@ export async function uploadEvidence(
 
   return signedUrl;
 }
+
+export async function uploadFile(
+  fileBuffer: Buffer,
+  mimeType: string,
+  destinationPath: string // e.g., 'avatars/user-123.jpg'
+): Promise<string> {
+  const bucket = storage.bucket(bucketName);
+  const file = bucket.file(destinationPath);
+
+  await file.save(fileBuffer, {
+    metadata: { contentType: mimeType },
+  });
+
+  // Return a long-lived signed URL
+  const [signedUrl] = await file.getSignedUrl({
+    action: 'read',
+    expires: Date.now() + 365 * 24 * 60 * 60 * 1000,
+  });
+
+  return signedUrl;
+}
