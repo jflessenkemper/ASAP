@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { BlurView } from 'expo-blur';
+import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
 import usePageVisible from '../../hooks/usePageVisible';
@@ -24,6 +26,7 @@ export default function MapTab() {
   const pageVisible = usePageVisible();
 
   const findMe = useCallback(async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLocationError(null);
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
@@ -36,8 +39,10 @@ export default function MapTab() {
       const { latitude, longitude } = location.coords;
       const pos = { lat: latitude, lng: longitude };
       
-      mapInstanceRef.current?.panTo(pos);
-      mapInstanceRef.current?.setZoom(15);
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.panTo(pos);
+        mapInstanceRef.current.setZoom(15);
+      }
 
       // Sync location with backend for better job matching
       await api.updateLocation(latitude, longitude);
