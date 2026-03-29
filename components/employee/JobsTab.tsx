@@ -247,10 +247,26 @@ export default function JobsTab() {
 
   if (selectedJob) {
     return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView 
+        style={styles.scroll} 
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor={COLORS.accent} 
+            colors={[COLORS.accent]} 
+          />
+        }
+      >
         <Pressable onPress={() => setSelectedJob(null)} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back to jobs list">
           <Text style={styles.backText}>← Back to Jobs</Text>
         </Pressable>
+
+        <Text style={styles.tabHeading}>Job Detail</Text>
+        <Text style={styles.lastUpdated}>
+          Last updated: {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+        </Text>
 
         <View style={styles.jobDetail}>
           <View style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[selectedJob.status] }]}>
@@ -352,7 +368,7 @@ export default function JobsTab() {
     >
       <Text style={styles.tabHeading}>Jobs</Text>
       <Text style={styles.lastUpdated}>
-        Last updated: {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
+        Last updated: {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
       </Text>
 
       {fetchError && (
@@ -433,7 +449,7 @@ const styles = StyleSheet.create({
   lastUpdated: {
     fontFamily: FONTS.regular,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,255,255,0.7)',
     marginBottom: 20,
   },
   sectionTitle: {
