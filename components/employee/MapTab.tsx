@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
 import usePageVisible from '../../hooks/usePageVisible';
@@ -19,7 +19,31 @@ export default function MapTab() {
   const markersRef = useRef<any[]>([]);
   const [jobs, setJobs] = useState<api.Job[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const pageVisible = usePageVisible();
+
+  const findMe = () => {
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setLocationError('Location off');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const pos = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+        mapInstanceRef.current?.panTo(pos);
+        mapInstanceRef.current?.setZoom(15);
+        setLocationError(null);
+      },
+      () => {
+        setLocationError('Location off');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
 
   useEffect(() => {
     loadMap();
@@ -222,6 +246,19 @@ export default function MapTab() {
           </View>
         </View>
       )}
+      <Pressable
+        onPress={findMe}
+        style={({ pressed }) => [styles.findMeBtn, pressed && styles.findMeBtnPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Find my location"
+      >
+        <Text style={styles.findMeText}>Find me</Text>
+      </Pressable>
+      {!!locationError && (
+        <View style={styles.locationErrorWrap}>
+          <Text style={styles.locationErrorText}>{locationError}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -243,4 +280,58 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendText: { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.7)' },
+  findMeBtn: {
+    position: 'absolute',
+    bottom: 100,
+    right: 24,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.11)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Platform.select({
+      web: {
+        // @ts-ignore - web-only style keys for glass effect
+        backdropFilter: 'blur(12px)',
+        boxShadow:
+          '0 10px 24px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.3)',
+      },
+      default: {
+        elevation: 7,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.36,
+        shadowRadius: 6,
+      },
+    }),
+  },
+  findMeBtnPressed: {
+    transform: [{ translateY: 3 }, { scale: 0.97 }],
+  },
+  findMeText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+    color: '#FFF',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  locationErrorWrap: {
+    position: 'absolute',
+    bottom: 76,
+    right: 18,
+    backgroundColor: 'rgba(26,26,31,0.88)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  locationErrorText: {
+    fontFamily: FONTS.regular,
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.9)',
+  },
 });
