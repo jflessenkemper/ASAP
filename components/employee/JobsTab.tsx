@@ -201,23 +201,26 @@ export default function JobsTab() {
     }
   }, [selectedJob?.id]);
 
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchJobs();
-  }, [fetchJobs]);
-
-  fetchJobsRef.current = fetchJobs;
-
-  const fetchTimeline = async (jobId: string) => {
+  const fetchTimeline = useCallback(async (jobId: string) => {
     try {
       const data = await api.getTimeline(jobId);
       setTimeline(data);
     } catch { /* timeline fetch is non-critical */ }
-  };
+  }, []);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchJobs();
+    if (selectedJob) {
+      await fetchTimeline(selectedJob.id);
+    }
+    setRefreshing(false);
+  }, [fetchJobs, selectedJob, fetchTimeline]);
 
   useEffect(() => {
-    fetchJobsRef.current();
-  }, []);
+    fetchJobsRef.current = fetchJobs;
+    fetchJobs();
+  }, [fetchJobs]);
 
   // Polling: pause when page is hidden
   const pageVisible = usePageVisible();
