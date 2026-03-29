@@ -4,7 +4,7 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import pool from '../db/pool';
 import { AuthRequest, requireAuth, requireEmployee } from '../middleware/auth';
-import { uploadEvidence } from '../services/storage';
+import { uploadFile } from '../services/storage';
 
 const router = Router();
 
@@ -42,7 +42,7 @@ router.get('/profile', requireAuth, requireEmployee, async (req: AuthRequest, re
     res.json({ ...emp, ...levelInfo });
   } catch (err) {
     console.error('Get profile error:', err instanceof Error ? err.message : 'Unknown error');
-    res.status(500).json({ error: 'Couldn\u2019t load your profile. Please try again.' });
+    res.status(500).json({ error: 'Couldn’t load your profile. Please try again.' });
   }
 });
 
@@ -71,150 +71,104 @@ router.patch('/profile', requireAuth, requireEmployee, upload.fields([
 
     if (files?.profile_picture?.[0]) {
       const f = files.profile_picture[0];
-      const url = await uploadEvidence(employeeId, f.buffer, String(f.mimetype), 'profile-picture');
+      const destinationPath = `employee-assets/${employeeId}/profile.${f.mimetype.split('/')[1]}`;
+      const url = await uploadFile(f.buffer, f.mimetype, destinationPath);
       updates.push(`profile_picture_url = $${paramIdx++}`);
       values.push(url);
     }
-
     if (files?.banner?.[0]) {
       const f = files.banner[0];
-      const url = await uploadEvidence(employeeId, f.buffer, String(f.mimetype), 'banner');
+      const destinationPath = `employee-assets/${employeeId}/banner.${f.mimetype.split('/')[1]}`;
+      const url = await uploadFile(f.buffer, f.mimetype, destinationPath);
       updates.push(`banner_url = $${paramIdx++}`);
       values.push(url);
     }
 
     if (updates.length === 0) {
-      res.status(400).json({ error: 'No fields to update' });
+      res.status(400).json({ error: 'No profile data to update' });
       return;
     }
 
+    const q = `UPDATE employees SET ${updates.join(', ')} WHERE id = $${paramIdx} RETURNING *`;
     values.push(employeeId);
-    const result = await pool.query(
-      `UPDATE employees SET ${updates.join(', ')} WHERE id = $${paramIdx} RETURNING profile_picture_url, banner_url, bio`,
-      values
-    );
 
-    res.json({ message: 'Profile updated', ...result.rows[0] });
+    const { rows } = await pool.query(q, values);
+    res.json(rows[0]);
+
   } catch (err) {
     console.error('Update profile error:', err instanceof Error ? err.message : 'Unknown error');
-    res.status(500).json({ error: 'Couldn\u2019t update your profile. Please try again.' });
+    res.status(500).json({ error: 'Couldn\u2019t update profile' });
   }
 });
 
-// ─── Update rate ───
-router.patch('/rate', requireAuth, requireEmployee, async (req: AuthRequest, res: Response) => {
+// ─── Update location ───
+router.patch('/profile/location', requireAuth, requireEmployee, async (req: AuthRequest, res: Response) => {
+  const { latitude, longitude } = req.body;
+  const employeeId = req.auth!.userId;
+
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+    return res.status(400).json({ error: 'Invalid latitude or longitude' });
+  }
+
+  // Basic validation for coordinate ranges
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ error: 'Latitude or longitude out of bounds.' });
+  }
+
   try {
-    const { rate_per_minute } = req.body;
-    if (typeof rate_per_minute !== 'number' || rate_per_minute <= 0 || rate_per_minute > 10) {
-      res.status(400).json({ error: 'Rate must be between $0.01 and $10.00 per minute' });
-      return;
-    }
-
     await pool.query(
-      'UPDATE employees SET rate_per_minute = $1 WHERE id = $2',
-      [rate_per_minute, req.auth!.userId]
+      `UPDATE employees
+       SET latitude = $1, longitude = $2, last_location_update = NOW()
+       WHERE id = $3`,
+      [latitude, longitude, employeeId]
     );
-
-    res.json({ message: 'Rate updated', rate_per_minute });
+    res.status(204).send();
   } catch (err) {
-    console.error('Update rate error:', err instanceof Error ? err.message : 'Unknown error');
-    res.status(500).json({ error: 'Couldn\u2019t update the rate. Please try again.' });
+    console.error('Update location error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: 'Failed to update location' });
   }
 });
 
-// ─── Change password ───
-const changePasswordLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  message: { error: 'Too many password change attempts. Try again in 15 minutes.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
 
-router.post('/change-password', requireAuth, requireEmployee, changePasswordLimiter, async (req: AuthRequest, res: Response) => {
-  try {
-    const { current_password, new_password } = req.body;
-
-    if (!current_password || !new_password) {
-      res.status(400).json({ error: 'Both passwords are required' });
-      return;
-    }
-
-    if (new_password.length < 8 || new_password.length > 128) {
-      res.status(400).json({ error: 'New password must be between 8 and 128 characters' });
-      return;
-    }
-
-    const result = await pool.query(
-      'SELECT password_hash FROM employees WHERE id = $1',
-      [req.auth!.userId]
-    );
-
-    const valid = await bcrypt.compare(current_password, result.rows[0].password_hash);
-    if (!valid) {
-      res.status(401).json({ error: 'Current password is incorrect' });
-      return;
-    }
-
-    const newHash = await bcrypt.hash(new_password, 12);
-    await pool.query(
-      'UPDATE employees SET password_hash = $1 WHERE id = $2',
-      [newHash, req.auth!.userId]
-    );
-
-    res.json({ message: 'Password changed' });
-  } catch (err) {
-    console.error('Change password error:', err instanceof Error ? err.message : 'Unknown error');
-    res.status(500).json({ error: 'Couldn\u2019t change your password. Please try again.' });
-  }
-});
-
-// ─── Get earnings/profit with tax breakdown ───
+// ─── Get all-time earnings and stats ───
 router.get('/earnings', requireAuth, requireEmployee, async (req: AuthRequest, res: Response) => {
   try {
     const employeeId = req.auth!.userId;
+    const result = await pool.query(
+      `SELECT
+        (SELECT COALESCE(SUM(price),0) FROM jobs WHERE employee_id = $1 AND status = 'completed' AND completed_at >= date_trunc('day', NOW())) as today,
+        (SELECT COALESCE(SUM(price),0) FROM jobs WHERE employee_id = $1 AND status = 'completed' AND completed_at >= date_trunc('week', NOW())) as this_week,
+        (SELECT COALESCE(SUM(price),0) FROM jobs WHERE employee_id = $1 AND status = 'completed' AND completed_at >= date_trunc('month', NOW())) as this_month,
+        (SELECT total_minutes FROM employees WHERE id = $1) as total_minutes,
+        (SELECT COUNT(*) FROM jobs WHERE employee_id = $1) as job_count
+      `,
+      [employeeId]
+    );
 
-    // Run independent queries in parallel: employee info, aggregated earnings, recent jobs
-    const [empResult, earningsResult, recentResult] = await Promise.all([
-      pool.query(
-        'SELECT total_minutes FROM employees WHERE id = $1',
-        [employeeId]
-      ),
-      // Single query with conditional aggregation replaces 4 separate SUM queries
-      pool.query(
-        `SELECT
-           COALESCE(SUM(total_cost), 0) as all_time_total,
-           COUNT(*) as job_count,
-           COALESCE(SUM(CASE WHEN completed_at >= CURRENT_DATE THEN total_cost ELSE 0 END), 0) as today,
-           COALESCE(SUM(CASE WHEN completed_at >= date_trunc('week', CURRENT_DATE) THEN total_cost ELSE 0 END), 0) as this_week,
-           COALESCE(SUM(CASE WHEN completed_at >= date_trunc('month', CURRENT_DATE) THEN total_cost ELSE 0 END), 0) as this_month
-         FROM jobs
-         WHERE employee_id = $1 AND status = 'completed'`,
-        [employeeId]
-      ),
-      pool.query(
-        `SELECT j.id, j.description, j.total_seconds, j.total_cost, j.is_free,
-                j.completed_at, j.fuel_cost, j.difficulty_rating,
-                c.first_name as client_first_name, c.last_name as client_last_name
-         FROM jobs j
-         JOIN clients c ON j.client_id = c.id
-         WHERE j.employee_id = $1 AND j.status = 'completed'
-         ORDER BY j.completed_at DESC
-         LIMIT 20`,
-        [employeeId]
-      ),
-    ]);
+    const recentJobsResult = await pool.query(
+      `SELECT j.id, j.price, j.completed_at, c.first_name as client_first_name, c.last_name as client_last_name
+       FROM jobs j
+       JOIN clients c ON j.client_id = c.id
+       WHERE j.employee_id = $1 AND j.status = 'completed'
+       ORDER BY j.completed_at DESC LIMIT 5`,
+      [employeeId]
+    );
 
-    const levelInfo = computeLevel(empResult.rows[0]?.total_minutes || 0);
+    const earnings = result.rows[0];
+    const levelInfo = computeLevel(earnings.total_minutes || 0);
+
+    const employeeData = await pool.query('SELECT rate_per_minute FROM employees WHERE id = $1', [employeeId]);
+    const ratePerMinute = employeeData.rows.length > 0 ? employeeData.rows[0].rate_per_minute : 0;
+    const allTimeGross = parseFloat(earnings.total_minutes) * ratePerMinute;
     const taxRate = levelInfo.taxRate / 100;
-    const earnings = earningsResult.rows[0];
-    const allTimeGross = parseFloat(earnings.all_time_total);
 
-    const recentJobs = recentResult.rows.map((j: any) => {
-      const gross = parseFloat(j.total_cost) || 0;
+    const recentJobs = recentJobsResult.rows.map(j => {
+      const gross = parseFloat(j.price);
       const tax = parseFloat((gross * taxRate).toFixed(2));
       return {
-        ...j,
+        id: j.id,
+        completed_at: j.completed_at,
+        gross_earnings: gross,
         client_name: `${j.client_first_name} ${j.client_last_name}`.trim(),
         tax_amount: tax,
         net_earnings: parseFloat((gross - tax).toFixed(2)),

@@ -95,550 +95,281 @@ async function publicRequest<T>(
   }
 }
 
-// ─── Public API (anonymous browsing) ───
-export function getPublicFuelPrices(lat: number, lng: number, radius: number = 15) {
-  return publicRequest<{ prices: FuelPriceCard[]; summary: string }>(
-    `/api/public/fuel?lat=${lat}&lng=${lng}&radius=${radius}`
-  );
+// ─── Public API (anonymous) ───
+
+export function getProblemTypes() {
+  return publicRequest<{ problem_types: ProblemType[] }>('/api/public/problem-types');
 }
 
-export function searchPublicProducts(query: string) {
-  return publicRequest<{ results: ProductResult[] }>('/api/public/shop', {
-    method: 'POST',
-    body: JSON.stringify({ query }),
-  });
+export function getGlobalStats() {
+  return publicRequest<{ jobs_completed: number, active_employees: number, avg_rating: number }>('/api/public/stats');
 }
 
-export function findPublicBusinesses(description: string, lat: number, lng: number) {
-  return publicRequest<{ businesses: Business[]; query: string }>('/api/public/businesses', {
-    method: 'POST',
-    body: JSON.stringify({ description, lat, lng }),
-  });
-}
+// ─── Types ───
 
-export function geocodePublic(query: string) {
-  return publicRequest<{ results: GeocodeResult[] }>(`/api/public/geocode?q=${encodeURIComponent(query)}`);
-}
-
-// ─── Auth ───
-export interface ClientUser {
+export interface User {
   id: string;
+  email: string;
+  username: string;
+  created_at: string;
+  avatar_url?: string;
+  role: 'client' | 'employee';
+}
+
+export interface ClientProfile {
+  id: string;
+  email: string;
+  username: string;
   first_name: string;
   last_name: string;
-  email: string;
-  phone: string;
+  phone_number: string;
   address: string;
-  gender: string;
-  date_of_birth: string;
-  latitude: number | null;
-  longitude: number | null;
-  first_job_used: boolean;
-  created_at: string;
+  avatar_url?: string;
 }
 
-export interface EmployeeUser {
+export interface Employee {
   id: string;
   username: string;
   email: string;
   rate_per_minute: number;
   is_active: boolean;
   total_minutes: number;
-  profile_picture_url: string | null;
-  banner_url: string | null;
-  bio: string | null;
-  latitude: number | null;
-  longitude: number | null;
+  profile_picture_url?: string;
+  banner_url?: string;
+  bio: string;
+  latitude?: number;
+  longitude?: number;
+  created_at: string;
+  avg_rating: number;
+  total_reviews: number;
   level: number;
   xp: number;
   xpToNext: number;
   taxRate: number;
-  created_at: string;
-}
-
-export interface AuthResponse {
-  token: string;
-  user: ClientUser | EmployeeUser;
-}
-
-export function socialLogin(provider: 'apple' | 'google' | 'facebook', id_token: string, first_name?: string, last_name?: string, access_token?: string) {
-  return request<AuthResponse>('/api/auth/social', {
-    method: 'POST',
-    body: JSON.stringify({ provider, id_token, access_token, first_name, last_name }),
-  });
-}
-
-export function emailSignup(first_name: string, last_name: string, email: string, address?: string, latitude?: number, longitude?: number) {
-  return request<AuthResponse>('/api/auth/email-signup', {
-    method: 'POST',
-    body: JSON.stringify({ first_name, last_name, email, address, latitude, longitude }),
-  });
-}
-
-export function loginEmployee(username: string, password: string) {
-  return request<{ message: string; employee_id: string }>('/api/auth/employee/login', {
-    method: 'POST',
-    body: JSON.stringify({ username, password }),
-  });
-}
-
-export function verifyEmployee2FA(employee_id: string, code: string) {
-  return request<AuthResponse>('/api/auth/employee/verify-2fa', {
-    method: 'POST',
-    body: JSON.stringify({ employee_id, code }),
-  });
-}
-
-export function logout() {
-  return request<{ message: string }>('/api/auth/logout', { method: 'POST' });
-}
-
-export function getMe() {
-  return request<{ userType: 'client' | 'employee'; user: ClientUser | EmployeeUser }>('/api/auth/me');
-}
-
-export function testLogin(username: string, password: string) {
-  return request<AuthResponse>('/api/auth/test-login', {
-    method: 'POST',
-    body: JSON.stringify({ username, password }),
-  });
-}
-
-// ─── Location ───
-export function updateLocation(latitude: number, longitude: number) {
-  return request<{ message: string }>('/api/location', {
-    method: 'POST',
-    body: JSON.stringify({ latitude, longitude }),
-  });
-}
-
-export interface GeocodeResult {
-  formatted_address: string;
-  latitude: number;
-  longitude: number;
-}
-
-export function geocodeLocation(query: string) {
-  return request<{ results: GeocodeResult[] }>(`/api/location/geocode?q=${encodeURIComponent(query)}`);
-}
-
-// ─── Fuel ───
-export interface FuelPriceCard {
-  fuelType: string;
-  fuelLabel: string;
-  pricePerLitre: number;
-  stationName: string;
-  stationBrand: string;
-  stationAddress: string;
-  stationLat: number;
-  stationLng: number;
-  distanceKm: number;
-}
-
-export function getFuelPrices(lat: number, lng: number, radius: number = 15) {
-  return request<{ prices: FuelPriceCard[]; summary: string }>(
-    `/api/fuel/best-prices?lat=${lat}&lng=${lng}&radius=${radius}`
-  );
-}
-
-// ─── Jobs ───
-export interface JobPhoto {
-  id: string;
-  job_id: string;
-  photo_url: string;
-  caption: string;
-  uploaded_by: string;
-  uploaded_by_type: 'client' | 'employee';
-  created_at: string;
-}
-
-export interface Business {
-  name: string;
-  rating: number;
-  totalRatings: number;
-  address: string;
-  lat: number;
-  lng: number;
-  distanceKm: number;
-  placeId: string;
-  icon: string;
-  openNow: boolean | null;
 }
 
 export interface Job {
   id: string;
   client_id: string;
-  employee_id: string | null;
+  employee_id?: string;
+  problem_type: string;
   description: string;
-  status: 'pending' | 'assigned' | 'in_progress' | 'paused' | 'completed' | 'cancelled';
-  rate_per_minute: number;
-  total_seconds: number;
-  total_cost: number;
-  is_free: boolean;
-  callout_free: boolean;
-  difficulty_rating: number | null;
-  estimated_duration_minutes: number | null;
-  fuel_cost: number | null;
-  fuel_distance_km: number | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  status: 'pending' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
+  price: number;
   created_at: string;
-  assigned_at: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-  employee_name?: string;
-  client_name?: string;
-  client_phone?: string;
-  client_address?: string;
-  client_latitude?: number;
-  client_longitude?: number;
-  distance_km?: number;
-  timeline?: TimelineEntry[];
-  photos?: JobPhoto[];
+  client_username: string;
+  employee_username?: string;
+  photos: { id: string; url: string; type: string }[];
 }
 
-export interface TimelineEntry {
+export interface ProblemType {
   id: string;
-  job_id: string;
-  event_type: string;
+  name: string;
   description: string;
-  evidence_url: string | null;
-  created_by_type: 'client' | 'employee' | 'system';
-  created_by_id: string;
-  created_at: string;
+  icon_name: string;
+  estimated_minutes: number;
 }
 
-export function createJob(description: string, business?: { name: string; placeId: string; address: string }) {
-  return request<Job>('/api/jobs', {
-    method: 'POST',
-    body: JSON.stringify({
-      description,
-      business_name: business?.name,
-      business_place_id: business?.placeId,
-      business_address: business?.address,
-    }),
-  });
-}
-
-export async function getClientJobs(limit = 50, offset = 0) {
-  const { jobs } = await request<{ jobs: Job[] }>(`/api/jobs/client?limit=${limit}&offset=${offset}`);
-  return jobs;
-}
-
-export async function getEmployeeJobs(limit = 50, offset = 0) {
-  const { jobs } = await request<{ jobs: Job[] }>(`/api/jobs/employee?limit=${limit}&offset=${offset}`);
-  return jobs;
-}
-
-export function getJob(id: string) {
-  return request<Job>(`/api/jobs/${encodeURIComponent(id)}`);
-}
-
-export function acceptJob(jobId: string) {
-  return request<{ message: string; fuel_cost: number | null; fuel_distance_km: number | null }>(
-    `/api/jobs/${encodeURIComponent(jobId)}/accept`,
-    { method: 'POST' }
-  );
-}
-
-export function uploadJobPhoto(jobId: string, file: File | Blob, caption?: string) {
-  const formData = new FormData();
-  formData.append('file', file);
-  if (caption) formData.append('caption', caption);
-  return request<JobPhoto>(`/api/jobs/${encodeURIComponent(jobId)}/photos`, {
-    method: 'POST',
-    body: formData,
-  });
-}
-
-export async function getJobPhotos(jobId: string) {
-  const { photos } = await request<{ photos: JobPhoto[] }>(`/api/jobs/${encodeURIComponent(jobId)}/photos`);
-  return photos;
-}
-
-export function startTimer(jobId: string) {
-  return request<{ message: string }>(`/api/jobs/${encodeURIComponent(jobId)}/timer/start`, { method: 'POST' });
-}
-
-export function pauseTimer(jobId: string, elapsed_seconds: number) {
-  return request<{ message: string }>(`/api/jobs/${encodeURIComponent(jobId)}/timer/pause`, {
-    method: 'POST',
-    body: JSON.stringify({ elapsed_seconds }),
-  });
-}
-
-export function stopTimer(jobId: string, elapsed_seconds: number) {
-  return request<{ message: string; total_seconds: number; total_cost: number; xp_earned: number }>(
-    `/api/jobs/${encodeURIComponent(jobId)}/timer/stop`,
-    { method: 'POST', body: JSON.stringify({ elapsed_seconds }) }
-  );
-}
-
-export function addTimelineEntry(jobId: string, description: string, event_type?: string, evidence_url?: string) {
-  return request<TimelineEntry>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`, {
-    method: 'POST',
-    body: JSON.stringify({ description, event_type: event_type || 'note', evidence_url }),
-  });
-}
-
-export async function getTimeline(jobId: string) {
-  const { timeline } = await request<{ timeline: TimelineEntry[] }>(`/api/jobs/${encodeURIComponent(jobId)}/timeline`);
-  return timeline;
-}
-
-export function transcribeAudio(audioBlob: Blob) {
-  const formData = new FormData();
-  formData.append('audio', audioBlob);
-  return request<{ text: string }>('/api/jobs/transcribe', {
-    method: 'POST',
-    body: formData,
-  });
-}
-
-export function findBusinesses(description: string, lat: number, lng: number) {
-  return request<{ businesses: Business[]; query: string }>('/api/jobs/find-businesses', {
-    method: 'POST',
-    body: JSON.stringify({ description, lat, lng }),
-  });
-}
-
-// ─── Shop ───
-export interface ProductResult {
-  title: string;
-  price: number | null;
-  priceText: string;
-  source: string;
-  sourceUrl: string;
-}
-
-export function searchProducts(query: string) {
-  return request<{ results: ProductResult[] }>('/api/shop/search', {
-    method: 'POST',
-    body: JSON.stringify({ query }),
-  });
-}
-
-export interface SearchHistoryEntry {
+export interface QuoteRequest {
   id: string;
-  query: string;
-  results: ProductResult[];
-  created_at: string;
-}
-
-export function getSearchHistory() {
-  return request<{ history: SearchHistoryEntry[] }>('/api/shop/history');
-}
-
-// ─── Employees ───
-export interface Earnings {
-  today: number;
-  this_week: number;
-  this_month: number;
-  all_time_gross: number;
-  all_time_tax: number;
-  all_time_net: number;
-  tax_rate_percent: number;
-  total_jobs: number;
-  level: number;
-  recent_jobs: (Job & { tax_amount: number; net_earnings: number })[];
-}
-
-export function getEmployeeProfile() {
-  return request<EmployeeUser>('/api/employees/profile');
-}
-
-export function updateEmployeeProfile(data: FormData) {
-  return request<{ message: string; profile_picture_url?: string; banner_url?: string }>('/api/employees/profile', {
-    method: 'PATCH',
-    body: data,
-  });
-}
-
-export function updateRate(rate_per_minute: number) {
-  return request<{ message: string }>('/api/employees/rate', {
-    method: 'PATCH',
-    body: JSON.stringify({ rate_per_minute }),
-  });
-}
-
-export function changePassword(current_password: string, new_password: string) {
-  return request<{ message: string }>('/api/employees/change-password', {
-    method: 'POST',
-    body: JSON.stringify({ current_password, new_password }),
-  });
-}
-
-export function getEarnings() {
-  return request<Earnings>('/api/employees/earnings');
-}
-
-// ─── Favorites ───
-export interface SavedItem {
-  id: string;
-  item_type: 'fuel' | 'shop' | 'business';
-  item_data: FuelPriceCard | ProductResult | Business;
-  created_at: string;
-}
-
-export function getFavorites() {
-  return request<{ items: SavedItem[] }>('/api/favorites');
-}
-
-export function saveFavorite(item_type: 'fuel' | 'shop' | 'business', item_data: FuelPriceCard | ProductResult | Business) {
-  return request<SavedItem>('/api/favorites', {
-    method: 'POST',
-    body: JSON.stringify({ item_type, item_data }),
-  });
-}
-
-export function removeFavorite(id: string) {
-  return request<{ success: boolean }>(`/api/favorites/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-}
-
-// ─── Client Profile ───
-export function updateProfile(data: { first_name?: string; last_name?: string; phone?: string }) {
-  return request<{ user: ClientUser }>('/api/auth/profile', {
-    method: 'PATCH',
-    body: JSON.stringify(data),
-  });
-}
-
-export function deleteAccount() {
-  return request<{ message: string }>('/api/auth/account', {
-    method: 'DELETE',
-  });
-}
-
-// ─── Unified AI Search ───
-export type SearchIntent = 'service' | 'fuel' | 'shop' | 'general';
-
-export interface UnifiedSearchResult {
-  intent: SearchIntent;
-  searchQuery: string;
-  results: any[];
-  summary?: string;
-  directAnswer?: string;
-}
-
-export interface VoiceSearchResult extends UnifiedSearchResult {
-  transcript: string;
-}
-
-export function unifiedSearch(query: string, lat?: number, lng?: number) {
-  return publicRequest<UnifiedSearchResult>('/api/search', {
-    method: 'POST',
-    body: JSON.stringify({ query, lat, lng }),
-  });
-}
-
-export function voiceSearch(audioBlob: Blob, lat?: number, lng?: number) {
-  const formData = new FormData();
-  formData.append('audio', audioBlob);
-  if (lat != null) formData.append('lat', String(lat));
-  if (lng != null) formData.append('lng', String(lng));
-  const headers: Record<string, string> = {};
-  return publicRequest<VoiceSearchResult>('/api/search/voice', {
-    method: 'POST',
-    body: formData,
-    headers,
-  });
-}
-
-export function getVoiceResponse(text: string, voiceId?: string): Promise<Response> {
-  return fetch(`${API_BASE}/api/search/voice-response`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voiceId }),
-  });
-}
-
-export function requestQuote(data: {
-  business_place_id: string;
+  client_id: string;
+  problem_type: string;
   description: string;
-  client_name?: string;
-  client_email?: string;
-  client_phone?: string;
-  lat?: number;
-  lng?: number;
-}) {
-  return publicRequest<{ sent: boolean; requestId?: string; message: string }>('/api/search/request-quote', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  address: string;
+  created_at: string;
+  client_name: string;
+  quotes_count: number;
+  status: string;
 }
 
-export function notifyOwner(data: {
-  searchQuery: string;
-  businessName: string;
-  businessAddress: string;
-  businessRating: number;
-  clientName?: string;
-}) {
-  return publicRequest<{ sent: boolean; message: string }>('/api/search/notify-owner', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-// ─── Business Portal ───
 export interface BusinessProfile {
   id: string;
   name: string;
   email: string;
   phone: string;
-  abn: string;
   address: string;
-  latitude: number | null;
-  longitude: number | null;
-  service_categories: string[];
-  access_code: string;
+  abn: string;
   is_verified: boolean;
-  place_id: string | null;
-  created_at: string;
+  service_categories: string[];
+  website_url?: string;
+  banner_url?: string;
+  logo_url?: string;
 }
 
-export interface QuoteRequest {
-  id: string;
-  business_id: string;
-  description: string;
-  status: 'pending' | 'quoted' | 'accepted' | 'declined' | 'expired';
-  client_name: string;
-  client_email: string;
-  client_phone: string;
-  client_lat: number | null;
-  client_lng: number | null;
-  created_at: string;
-  expires_at: string;
-  quote_id?: string;
-  quote_price?: number;
-  quote_hours?: number;
-  quote_notes?: string;
-  quote_created_at?: string;
+
+// ─── Authentication ───
+
+export function login(email: string, password: string, mfaCode?: string) {
+  return request<{ token: string; user: User; mfa_required?: boolean }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, mfaCode }),
+  });
 }
 
-export function businessRegister(data: {
-  name: string;
-  email: string;
-  password: string;
-  phone?: string;
-  abn?: string;
-  address?: string;
-  latitude?: number;
-  longitude?: number;
-  service_categories?: string[];
-  place_id?: string;
-}) {
-  return request<{ token: string; business: BusinessProfile }>('/api/business/register', {
+export function clientSignup(data: any) {
+  return request<{ token: string; user: User }>('/api/auth/signup/client', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
-export function businessLogin(email: string, password: string) {
-  return request<{ token: string; business: BusinessProfile }>('/api/business/login', {
+export function employeeSignup(data: any) {
+  return request<{ token: string; user: User }>('/api/auth/signup/employee', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(data),
   });
 }
+
+export function businessSignup(data: any) {
+  return request<{ token: string; user: User }>('/api/auth/signup/business', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function requestPasswordReset(email: string) {
+  return request<void>('/api/auth/request-password-reset', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function resetPassword(token: string, password: string) {
+  return request<void>('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+export function verifyMfa(mfaCode: string) {
+  return request<{ token: string; user: User }>('/api/auth/verify-mfa', {
+    method: 'POST',
+    body: JSON.stringify({ mfaCode }),
+  });
+}
+
+export function getSession() {
+  return request<{ user: User }>('/api/auth/session').catch(err => {
+    // If we get a 401, it's not an "error" we need to show the user
+    // It just means they aren't logged in.
+    if (err.message?.includes('401')) {
+      return { user: null };
+    }
+    throw err;
+  });
+}
+
+export function logout() {
+  return request<void>('/api/auth/logout', { method: 'POST' });
+}
+
+// ─── Jobs ───
+
+export function getClientJobs() {
+  return request<Job[]>('/api/jobs/client');
+}
+
+export function getEmployeeJobs() {
+  return request<Job[]>('/api/jobs/employee');
+}
+
+export function createJob(data: {
+  problem_type: string;
+  description: string;
+  address: string;
+}) {
+  return request<Job>('/api/jobs', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function getJobDetails(id: string) {
+  return request<Job>(`/api/jobs/${encodeURIComponent(id)}`);
+}
+
+export function updateJobStatus(id: string, status: string, note?: string) {
+  return request<Job>(`/api/jobs/${encodeURIComponent(id)}/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ status, note }),
+  });
+}
+
+export function uploadJobEvidence(jobId: string, file: File) {
+  const formData = new FormData();
+  formData.append('evidence', file);
+  return request<Job>(`/api/jobs/${encodeURIComponent(jobId)}/evidence`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function getNearbyJobs() {
+  return request<Job[]>('/api/jobs/nearby');
+}
+
+// ─── Employee Profile ───
+
+export function getEmployeeProfile() {
+  return request<Employee>('/api/employees/profile');
+}
+
+export function updateEmployeeProfile(data: { bio?: string }) {
+  const formData = new FormData();
+  if (data.bio) formData.append('bio', data.bio);
+  // Note: for file uploads, use uploadEmployeeFile
+  return request<Employee>('/api/employees/profile', {
+    method: 'PATCH',
+    body: formData,
+  });
+}
+
+export function updateLocation(latitude: number, longitude: number) {
+  return request<void>('/api/employees/profile/location', {
+    method: 'PATCH',
+    body: JSON.stringify({ latitude, longitude }),
+  });
+}
+
+export function uploadEmployeeFile(
+  type: 'profile_picture' | 'banner',
+  file: File
+) {
+  const formData = new FormData();
+  formData.append(type, file);
+  return request<Employee>('/api/employees/profile', {
+    method: 'PATCH',
+    body: formData,
+  });
+}
+
+export function getEmployeeEarnings() {
+  return request<any>('/api/employees/earnings');
+}
+
+// ─── Fuel Price API ───
+
+export function getFuelPrices(lat: number, lng: number, fuelType: string) {
+  return request<any>(`/api/fuel?lat=${lat}&lng=${lng}&fuelType=${fuelType}`);
+}
+
+// ─── Client Profile ───
+
+export function getClientProfile() {
+  return request<ClientProfile>('/api/clients/profile');
+}
+
+export function updateClientProfile(data: Partial<ClientProfile>) {
+  return request<ClientProfile>('/api/clients/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+// ─── Business Portal ───
 
 export function getBusinessProfile() {
   return request<BusinessProfile>('/api/business/profile');
@@ -655,7 +386,7 @@ export function getBusinessQuotes(limit = 50, offset = 0) {
   return request<{ quoteRequests: QuoteRequest[] }>(`/api/business/quotes?limit=${limit}&offset=${offset}`);
 }
 
-export function respondToQuote(requestId: string, data: { price: number; estimated_hours?: number; notes?: string }) {
+export function respondToQuote( requestId: string, data: { price: number; estimated_hours?: number; notes?: string }) {
   return request<any>(`/api/business/quotes/${encodeURIComponent(requestId)}/respond`, {
     method: 'POST',
     body: JSON.stringify(data),

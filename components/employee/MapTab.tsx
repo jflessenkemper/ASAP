@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
@@ -23,27 +23,30 @@ export default function MapTab() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const pageVisible = usePageVisible();
 
-  const findMe = async () => {
+  const findMe = useCallback(async () => {
     setLocationError(null);
-    let { status } = await Location.requestForegroundPermissionsAsync();
+    const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
-      setLocationError('Location off');
+      setLocationError('Location permissions are off. Enable in Settings.');
       return;
     }
 
     try {
-      let location = await Location.getCurrentPositionAsync({});
-      const pos = {
-        lat: location.coords.latitude,
-        lng: location.coords.longitude,
-      };
+      const location = await Location.getCurrentPositionAsync({});
+      const { latitude, longitude } = location.coords;
+      const pos = { lat: latitude, lng: longitude };
+      
       mapInstanceRef.current?.panTo(pos);
       mapInstanceRef.current?.setZoom(15);
+
+      // Sync location with backend for better job matching
+      await api.updateLocation(latitude, longitude);
+
     } catch (error) {
-      setLocationError('Location off');
+      setLocationError('Could not get your location. Please try again.');
       console.error('Error getting location', error);
     }
-  };
+  }, [mapInstanceRef]);
 
   useEffect(() => {
     loadMap();
@@ -78,245 +81,166 @@ export default function MapTab() {
       const data = await api.getEmployeeJobs();
       setJobs(data.filter(j => !['completed', 'cancelled'].includes(j.status)));
     } catch (err: any) {
-      setError(err.message || 'Couldn\u2019t load jobs');
+      setError(err.message || 'Couldn’t load jobs');
     }
   };
 
   const loadMap = () => {
     if (typeof window === 'undefined') return;
 
-    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
+    const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
-      setError('Google Maps API key is not configured');
+      console.error('Google Maps API key is missing');
+      setError('Maps is unavailable right now');
       return;
     }
 
-    // Check if already loaded
-    if ((window as any).google?.maps) {
-      initMap();
-      return;
-    }
-
-    // Use module-level promise to prevent duplicate script loads
     if (!googleMapsLoadPromise) {
-      googleMapsLoadPromise = new Promise<void>((resolve, reject) => {
+      googleMapsLoadPromise = new Promise(resolve => {
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=geometry,marker`;
         script.async = true;
+        script.defer = true;
         script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Couldn\u2019t load Google Maps'));
         document.head.appendChild(script);
       });
     }
 
-    googleMapsLoadPromise
-      .then(() => initMap())
-      .catch(() => setError('Couldn\u2019t load Google Maps'));
-  };
+    googleMapsLoadPromise.then(() => {
+      if (!mapRef.current || mapInstanceRef.current) return;
 
-  const initMap = () => {
-    if (!mapRef.current || !(window as any).google) return;
-
-    const google = (window as any).google;
-
-    // Try to get user location
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          createMap(google, pos.coords.latitude, pos.coords.longitude);
-        },
-        () => {
-          // Default to Sydney, Australia
-          createMap(google, -33.8688, 151.2093);
-        }
-      );
-    } else {
-      createMap(google, -33.8688, 151.2093);
-    }
-  };
-
-  const createMap = (google: any, lat: number, lng: number) => {
-    if (!mapRef.current) return;
-
-    mapInstanceRef.current = new google.maps.Map(mapRef.current, {
-      center: { lat, lng },
-      zoom: 12,
-      styles: DARK_MAP_STYLE,
-      disableDefaultUI: true,
-      zoomControl: true,
+      const map = new google.maps.Map(mapRef.current, {
+        center: { lat: -25.2744, lng: 133.7751 }, // Australia center
+        zoom: 4,
+        styles: DARK_MAP_STYLE,
+        disableDefaultUI: true,
+      });
+      mapInstanceRef.current = map;
+      updateMarkers();
     });
-
-    updateMarkers();
   };
 
   const updateMarkers = () => {
-    const google = (window as any).google;
-    if (!google || !mapInstanceRef.current) return;
+    if (!mapInstanceRef.current || !window.google) return;
 
-    // Clear old markers
-    markersRef.current.forEach(m => m.setMap(null));
-    markersRef.current = [];
+    const map = mapInstanceRef.current;
+    const existingJobIds = markersRef.current.map(m => m.get('jobId'));
+    const newJobIds = jobs.map(j => j.id);
 
+    // Remove markers for jobs that are no longer present
+    markersRef.current = markersRef.current.filter(marker => {
+      if (!newJobIds.includes(marker.get('jobId'))) {
+        marker.setMap(null);
+        return false;
+      }
+      return true;
+    });
+
+    // Add/update markers for new jobs
     jobs.forEach(job => {
-      const lat = parseFloat(job.client_latitude as any);
-      const lng = parseFloat(job.client_longitude as any);
-      if (!lat || !lng) return;
+      if (existingJobIds.includes(job.id)) return; // Already have a marker
 
-      const position = { lat, lng };
-      const color = STATUS_MARKER_COLORS[job.status] || '#666';
+      const pos = { lat: job.latitude, lng: job.longitude };
 
       const marker = new google.maps.Marker({
-        position,
-        map: mapInstanceRef.current,
+        position: pos,
+        map: map,
+        title: job.description,
         icon: {
           path: google.maps.SymbolPath.CIRCLE,
-          fillColor: color,
-          fillOpacity: 1,
+          scale: 8,
+          fillColor: STATUS_MARKER_COLORS[job.status] || '#777',
+          fillOpacity: 0.9,
           strokeColor: '#fff',
           strokeWeight: 2,
-          scale: 10,
         },
-        title: job.description?.slice(0, 50),
       });
 
-      const distanceText = job.distance_km ? `${job.distance_km} km away` : '';
-      const fuelText = job.fuel_cost ? `⛽ $${Number(job.fuel_cost).toFixed(2)}` : '';
-      const diffText = job.difficulty_rating ? `Difficulty: ${job.difficulty_rating}/10` : '';
-      const destParam = `${lat},${lng}`;
-
-      // Escape HTML to prevent XSS
-      const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const safeName = esc(job.client_name || 'Client');
-      const safeDesc = esc((job.description || '').slice(0, 80));
-
-      const infoWindow = new google.maps.InfoWindow({
-        content: `
-          <div style="font-family: sans-serif; min-width: 200px;">
-            <strong>${safeName}</strong><br/>
-            <span style="color: #666;">${safeDesc}</span><br/>
-            ${distanceText ? `<small>${distanceText}</small><br/>` : ''}
-            ${diffText ? `<small>${diffText}</small><br/>` : ''}
-            ${fuelText ? `<small>${fuelText}</small><br/>` : ''}
-            <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destParam)}"
-               target="_blank" rel="noopener noreferrer"
-               style="color: #012169; text-decoration: none; font-weight: bold;">
-              Navigate →
-            </a>
-          </div>
-        `,
-      });
-
-      marker.addListener('click', () => {
-        infoWindow.open(mapInstanceRef.current, marker);
-      });
-
+      marker.set('jobId', job.id);
       markersRef.current.push(marker);
     });
   };
 
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>{error}</Text>
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.container}>
-      <div
-        ref={mapRef}
-        role="application"
-        aria-label="Job locations map"
-        style={{ width: '100%', height: '100%' }}
-      />
-      {jobs.length > 0 && (
-        <View style={styles.legend}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#FF9800' }]} aria-hidden accessibilityElementsHidden />
-            <Text style={styles.legendText}>Pending</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#2196F3' }]} aria-hidden accessibilityElementsHidden />
-            <Text style={styles.legendText}>Assigned</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#012169' }]} aria-hidden accessibilityElementsHidden />
-            <Text style={styles.legendText}>In Progress</Text>
-          </View>
+    <>
+      <View style={styles.container} ref={mapRef} />
+      {error && (
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
-      <Pressable
-        onPress={findMe}
-        style={({ pressed }) => [styles.findMeBtn, pressed && styles.findMeBtnPressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Find my location"
-      >
-        <Text style={styles.findMeText}>Find me</Text>
-      </Pressable>
-      {!!locationError && (
+      {locationError && (
         <View style={styles.locationErrorWrap}>
           <Text style={styles.locationErrorText}>{locationError}</Text>
         </View>
       )}
-    </View>
+      <Pressable
+        style={({ pressed }) => [styles.findMeBtn, pressed && styles.findMeBtnPressed]}
+        onPress={findMe}
+        accessibilityLabel="Recentre map to my location"
+      >
+        <Text style={styles.findMeText}>Locate me</Text>
+      </Pressable>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, position: 'relative', backgroundColor: COLORS.background },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  errorText: { fontFamily: FONTS.regular, color: '#EF5350', fontSize: 16 },
-  legend: {
-    position: 'absolute',
-    bottom: 16,
-    left: 16,
-    flexDirection: 'row',
-    backgroundColor: 'rgba(33,33,33,0.9)',
-    borderRadius: 8,
-    padding: 8,
-    gap: 12,
+  container: {
+    flex: 1,
+    backgroundColor: '#000',
   },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.7)' },
+  errorContainer: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    backgroundColor: 'red',
+    padding: 10,
+    borderRadius: 5,
+  },
+  errorText: {
+    color: 'white',
+    textAlign: 'center',
+  },
   findMeBtn: {
     position: 'absolute',
-    bottom: 100,
-    right: 24,
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: 'rgba(255, 255, 255, 0.11)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
+    bottom: 24,
+    right: 18,
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.22)',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
     ...Platform.select({
       web: {
-        // @ts-ignore - web-only style keys for glass effect
-        backdropFilter: 'blur(12px)',
-        boxShadow:
-          '0 10px 24px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.3)',
+        boxShadow: '0 4px 6px rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.08)',
+        backdropFilter: 'blur(10px)',
       },
       default: {
-        elevation: 7,
+        elevation: 8,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.36,
-        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 5,
       },
     }),
   },
   findMeBtnPressed: {
-    transform: [{ translateY: 3 }, { scale: 0.97 }],
+    backgroundColor: 'rgba(255,255,255,0.35)',
+    transform: [{ scale: 0.98 }],
   },
   findMeText: {
     fontFamily: FONTS.bold,
-    fontSize: 11,
+    fontSize: 14,
     color: '#FFF',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   locationErrorWrap: {
     position: 'absolute',
