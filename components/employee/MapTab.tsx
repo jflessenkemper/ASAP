@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Alert, ActivityIndicator, Linking } from 'react-native';
 import { BlurView } from 'expo-blur';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../../constants/theme';
 import * as api from '../../services/api';
 import usePageVisible from '../../hooks/usePageVisible';
 import * as Location from 'expo-location';
+
+let Haptics: { impactAsync: (style: unknown) => Promise<unknown>; ImpactFeedbackStyle: { Medium: unknown } } | null = null;
+try { Haptics = require('expo-haptics'); } catch {}
 
 // Module-level tracking to prevent duplicate Google Maps script loads
 let googleMapsLoadPromise: Promise<void> | null = null;
@@ -32,7 +34,7 @@ export default function MapTab() {
 
   const findMe = useCallback(async () => {
     if (isLocating) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Haptics?.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setLocationError(null);
 
     const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();

@@ -43,7 +43,7 @@ function Timer({ job, onRefresh }: { job: api.Job; onRefresh: () => void }) {
   useEffect(() => {
     if (running) {
       intervalRef.current = setInterval(() => {
-        setElapsed(prev => prev + 1);
+        setElapsed((prev: number) => prev + 1);
       }, 1000);
     }
     return () => {
@@ -198,7 +198,7 @@ export default function JobsTab() {
       setLastUpdated(new Date());
       // Refresh selected job and its timeline if it exists
       if (selectedJob) {
-        const updated = data.find(j => j.id === selectedJob.id);
+        const updated = data.find((j: api.Job) => j.id === selectedJob.id);
         if (updated) {
           setSelectedJob(updated);
           await fetchTimeline(updated.id);
