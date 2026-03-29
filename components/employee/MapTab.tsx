@@ -55,6 +55,20 @@ export default function MapTab() {
     try {
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = location.coords;
+
+      // Persist location and consent
+      try {
+        await api.updateLocation({
+          latitude,
+          longitude,
+          consentTimestamp: new Date().toISOString(),
+          privacyPolicyVersion: 'APP-5-v1.0', // Audit-ready version code
+        });
+      } catch (apiError) {
+        console.warn('Failed to sync location with server:', apiError);
+        // Non-fatal, the map can still centre.
+      }
+
       const lat = Math.max(-90, Math.min(90, latitude));
       const lng = Math.max(-180, Math.min(180, longitude));
       const pos = { lat, lng };
@@ -64,107 +78,142 @@ export default function MapTab() {
         mapInstanceRef.current.setZoom(14);
       }
     } catch (err: any) {
-      setLocationError('Could not get location. Try again.');
-      console.error('Location fetch error:', err);
+      setLocationError(err.message || "Couldn't find your location.");
     } finally {
       setIsLocating(false);
     }
   }, [isLocating, privacyAccepted]);
 
-  // Other functions (loadGoogleMapsScript, initMap, fetchJobs, updateMarkers) would be here...
-  // Assuming they exist from the original file.
+  const initMap = async () => {
+    if (!mapRef.current) return;
+    try {
+      if (!googleMapsLoadPromise) {
+        googleMapsLoadPromise = new Promise<void>((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = `https://maps.googleapis.com/maps/api/js?key=${process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=marker`;
+          script.async = true;
+          script.defer = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error('Google Maps script failed to load.'));
+          document.head.appendChild(script);
+        });
+      }
+      await googleMapsLoadPromise;
+
+      const map = new google.maps.Map(mapRef.current, {
+        center: { lat: -33.8688, lng: 151.2093 }, // Sydney
+        zoom: 12,
+        disableDefaultUI: true,
+        styles: DARK_MAP_STYLE,
+        gestureHandling: 'greedy',
+      });
+      mapInstanceRef.current = map;
+    } catch (e: any) {
+      setError(e.message || 'Map failed to load.');
+    }
+  };
+  
+  const fetchJobs = useCallback(async () => {
+    try {
+      const fetchedJobs = await api.getEmployeeJobs();
+      setJobs(fetchedJobs);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message || 'Could not load jobs.');
+    }
+  }, []);
 
   useEffect(() => {
-    // Effect logic to init map and fetch jobs
-  }, [pageVisible]);
+    if (pageVisible) {
+      initMap();
+      fetchJobs();
+    }
+  }, [pageVisible, fetchJobs]);
+
+  useEffect(() => {
+    if (!mapInstanceRef.current || !jobs.length) return;
+
+    // Clear old markers
+    markersRef.current.forEach(marker => marker.setMap(null));
+    markersRef.current = [];
+
+    jobs.forEach(job => {
+      if (job.latitude && job.longitude) {
+        const marker = new google.maps.Marker({
+          position: { lat: job.latitude, lng: job.longitude },
+          map: mapInstanceRef.current,
+          title: job.description,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 7,
+            fillColor: STATUS_MARKER_COLORS[job.status] || '#757575',
+            fillOpacity: 0.9,
+            strokeColor: '#fff',
+            strokeWeight: 1.5,
+          },
+        });
+        markersRef.current.push(marker);
+      }
+    });
+  }, [jobs, mapInstanceRef.current]);
 
   return (
     <View style={styles.container}>
-      <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
-      {error && <Text style={styles.errorText}>{error}</Text>}
-      
-      {pageVisible && (
-        <View style={styles.controlsContainer}>
-           <TouchableOpacity
-            style={styles.findMeButton}
-            onPress={findMe}
-            disabled={isLocating}
-            accessibilityRole="button"
-            accessibilityLabel="Recentre map to my location"
-          >
-            <BlurView intensity={80} tint="dark" style={styles.blurContainer}>
-              <Text style={styles.findMeText}>{isLocating ? 'Locating...' : 'Find Me'}</Text>
-            </BlurView>
-          </TouchableOpacity>
-        </View>
+      <View ref={mapRef} style={styles.map} />
+      {error && (
+        <BlurView intensity={80} tint="dark" style={styles.errorWrap}>
+          <Text style={styles.errorText}>{error}</Text>
+        </BlurView>
       )}
-      
+      <TouchableOpacity onPress={findMe} style={styles.findMeButton}>
+        {isLocating
+          ? <Text style={styles.findMeIcon}>•••</Text>
+          : <Text style={styles.findMeIcon}>📍</Text>
+        }
+      </TouchableOpacity>
       {locationError && (
-        <View style={styles.locationErrorWrap}>
+        <BlurView intensity={80} tint="dark" style={styles.locationErrorWrap}>
           <Text style={styles.locationErrorText}>{locationError}</Text>
-        </View>
+        </BlurView>
       )}
-      <Text style={styles.privacyNoticeText}>
-        Location is synced to match you with nearby jobs. Data handled per our Privacy Policy.
-      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  errorText: {
-    color: 'red',
-    textAlign: 'center',
-    marginTop: 10,
-  },
-  controlsContainer: {
+  container: { flex: 1, backgroundColor: '#212121' },
+  map: { ...StyleSheet.absoluteFillObject },
+  errorWrap: {
     position: 'absolute',
-    bottom: 24,
-    right: 24,
-    alignItems: 'center',
+    top: 50,
+    left: 18,
+    right: 18,
+    backgroundColor: 'rgba(255,50,50,0.85)',
+    borderRadius: 12,
+    padding: 14,
   },
+  errorText: { fontFamily: FONTS.bold, fontSize: 14, color: '#fff', textAlign: 'center' },
   findMeButton: {
-    width: 110,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#007AFF',
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#34343d',
     justifyContent: 'center',
     alignItems: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 5,
-      },
-      android: {
-        elevation: 8,
-      },
-      web: {
-        boxShadow: '0 4px 14px 0 rgba(0, 118, 255, 0.39)',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 5,
-      },
-    }),
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  blurContainer: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 22,
-    overflow: 'hidden',
-  },
-  findMeText: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    color: '#FFFFFF',
+  findMeIcon: {
+    fontSize: 24,
+    color: '#fff',
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
