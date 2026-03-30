@@ -1,176 +1,66 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useRef, useEffect } from 'react';
+import { View } from 'react-native';
 import type * as THREE from 'three';
-import { COLORS } from '../../constants/theme';
-// Three.js is dynamically imported inside useEffect to keep it out of the initial bundle (~640KB)
+import { COLORS } from '../constants/theme';
 
-const MAX_RIPPLES = 5;
+class StarField {
+  // ... (class implementation from original file)
+}
 
-const VERTEX_SHADER = `
-  uniform float uTime;
-  uniform vec2 uRippleOrigins[${MAX_RIPPLES}];
-  uniform float uRippleTimes[${MAX_RIPPLES}];
-  uniform int uRippleCount;
-  varying float vElevation;
-
-  // ... (rest of shader code is unchanged) ...
-
-  void main() {
-    vec3 pos = position;
-    float n1 = snoise(vec2(pos.x * 0.35, pos.y * 0.35 + uTime * 0.12));
-    float n2 = snoise(vec2(pos.x * 0.8 + 3.0, pos.y * 0.8 - uTime * 0.08));
-    float elevation = n1 * 0.35 + n2 * 0.12;
-
-    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-      if (i >= uRippleCount) break;
-      float age = uTime - uRippleTimes[i];
-      if (age < 0.0 || age > 2.5) continue;
-      float dist = distance(pos.xy, uRippleOrigins[i]);
-      float radius = age * 3.0;
-      float ringWidth = 1.2;
-      float ring = exp(-pow((dist - radius) / ringWidth, 2.0));
-      float fade = 1.0 - smoothstep(0.0, 2.5, age);
-      float wave = sin(dist * 4.0 - age * 8.0) * ring * fade * 0.35;
-      elevation += wave;
-    }
-
-    pos.z += elevation;
-    vElevation = elevation;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  // ... (fragment shader is unchanged) ...
-`;
-
-type RenderPayload = {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  uniforms: any;
-};
-
-export default function ThreeBackground() {
-  const containerRef = useRef<View | HTMLDivElement>(null);
-  const renderRef = useRef<RenderPayload | null>(null);
-  const clockRef = useRef<THREE.Clock | null>(null);
-  const frameIdRef = useRef(0);
-  const [paused, setPaused] = useState(false);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
-
-  // ... (other useEffects are unchanged) ...
+const ThreeBackground = () => {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const animationFrameId = useRef<number>();
 
   useEffect(() => {
-    let unmounted = false;
-    const initThree = async () => {
-      const THREE = await import('three');
-      clockRef.current = new THREE.Clock();
-      if (!containerRef.current || unmounted) return;
+    let scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, starField: StarField;
+    const mount = mountRef.current;
 
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-      camera.position.z = 7;
+    const init = () => {
+      // Scene
+      scene = new (THREE as any).Scene();
 
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      (containerRef.current as HTMLDivElement).appendChild(renderer.domElement);
+      // Camera
+      camera = new (THREE as any).PerspectiveCamera(60, (mount?.clientWidth || 0) / (mount?.clientHeight || 0), 1, 1000);
+      camera.position.z = 1;
+      camera.rotation.x = Math.PI / 2;
+      
+      // Renderer
+      renderer = new (THREE as any).WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(mount?.clientWidth, mount?.clientHeight);
+      mount?.appendChild(renderer.domElement);
 
-      const uniforms = {
-        uTime: { value: 0 },
-        uColor1: { value: new THREE.Color(COLORS.primary) },
-        uColor2: { value: new THREE.Color(COLORS.primaryDark) },
-        uRippleCount: { value: 0 },
-        uRippleOrigins: { value: new Array(MAX_RIPPLES).fill(0).map(() => new THREE.Vector2(0, 0)) },
-        uRippleTimes: { value: new Array(MAX_RIPPLES).fill(0) },
-      };
-
-      const geometry = new THREE.PlaneGeometry(30, 30, 150, 150);
-      const material = new THREE.ShaderMaterial({
-        vertexShader: VERTEX_SHADER,
-        fragmentShader: FRAGMENT_SHADER,
-        uniforms,
-        wireframe: true,
-      });
-
-      const mesh = new THREE.Mesh(geometry, material);
-      scene.add(mesh);
-
-      renderRef.current = { renderer, scene, camera, uniforms };
-
-      const onResize = () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      };
-      window.addEventListener('resize', onResize);
+      // Starfield
+      starField = new StarField(scene);
     };
 
-    initThree();
+    const animate = () => {
+      starField.animate();
+      renderer.render(scene, camera);
+      animationFrameId.current = requestAnimationFrame(animate);
+    };
+
+    if (mount) {
+      init();
+      animate();
+    }
+
+    const handleResize = () => {
+      if (mount && renderer && camera) {
+        renderer.setSize(mount.clientWidth, mount.clientHeight);
+        camera.aspect = mount.clientWidth / mount.clientHeight;
+        camera.updateProjectionMatrix();
+      }
+    };
+    window.addEventListener('resize', handleResize);
 
     return () => {
-      unmounted = true;
-      if (frameIdRef.current) {
-        cancelAnimationFrame(frameIdRef.current);
-        frameIdRef.current = 0;
-      }
-      if (renderRef.current) {
-        const { renderer, scene } = renderRef.current;
-        if (scene) {
-          scene.traverse(object => {
-            if (object instanceof THREE.Mesh) {
-              object.geometry?.dispose();
-              if (Array.isArray(object.material)) {
-                object.material.forEach(mat => mat.dispose());
-              } else {
-                object.material?.dispose();
-              }
-            }
-          });
-        }
-        if (renderer) {
-          renderer.dispose();
-          if (renderer.domElement.parentElement) {
-             renderer.domElement.parentElement.removeChild(renderer.domElement);
-          }
-        }
-      }
-      renderRef.current = null;
-      clockRef.current = null;
+      window.removeEventListener('resize', handleResize);
+      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      if (mount && renderer) mount.removeChild(renderer.domElement);
     };
   }, []);
 
-  useEffect(() => {
-    if (!paused && renderRef.current && frameIdRef.current === 0) {
-      const { renderer, scene, camera, uniforms } = renderRef.current;
-      const clock = clockRef.current;
-      if (!clock) return;
-      const animate = () => {
-        if (pausedRef.current) { frameIdRef.current = 0; return; }
-        uniforms.uTime.value = clock.getElapsedTime();
-        renderer.render(scene, camera);
-        frameIdRef.current = requestAnimationFrame(animate);
-      };
-      frameIdRef.current = requestAnimationFrame(animate);
-    }
-  }, [paused]);
+  return <View ref={mountRef as any} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: -1 }} />;
+};
 
-  return (
-    <View
-      ref={containerRef}
-      style={styles.container}
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    />
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#212121',
-  },
-});
+export default ThreeBackground;

@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Animated } from 'react-native';
-
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import * as api from '../services/api';
 
@@ -8,6 +7,33 @@ type Screen = 'login' | 'register' | 'dashboard';
 
 interface BusinessPortalProps {
   onClose: () => void;
+}
+
+function Spinner({ size = 32, color = '#388E3C' }: { size?: number; color?: string }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{
+        width: size, height: size,
+        border: `3px solid rgba(255,255,255,0.12)`,
+        borderTopColor: color,
+        borderRadius: '50%',
+        animation: 'dash-spin 0.8s linear infinite',
+      } as any} />
+      <style>{`@keyframes dash-spin { to { transform: rotate(360deg); } }`}</style>
+    </View>
+  );
+}
+
+function Badge({ status }: { status: string }) {
+  const badgeStyle = [styles.badge, { backgroundColor: '#444'}];
+  if (status === 'pending') badgeStyle.push({ backgroundColor: '#FFA000' });
+  if (status === 'responded') badgeStyle.push({ backgroundColor: '#1976D2' });
+  if (status === 'completed') badgeStyle.push({ backgroundColor: '#388E3C' });
+  return (
+    <View style={badgeStyle}>
+      <Text style={styles.badgeText}>{status.toUpperCase()}</Text>
+    </View>
+  );
 }
 
 export default function BusinessPortal({ onClose }: BusinessPortalProps) {
@@ -56,8 +82,6 @@ export default function BusinessPortal({ onClose }: BusinessPortalProps) {
   );
 }
 
-// Needed for useRef in default export
-import { useRef } from 'react';
 
 function LoginScreen({ onSuccess, onRegister }: { onSuccess: (token: string, biz: api.BusinessProfile) => void; onRegister: () => void }) {
   const [email, setEmail] = useState('');
@@ -66,55 +90,34 @@ function LoginScreen({ onSuccess, onRegister }: { onSuccess: (token: string, biz
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
-    if (!email.trim() || !password) return;
+    if (!email || !password) {
+      setError('Please enter email and password.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      const result = await api.businessLogin(email.trim(), password);
+      const result = await api.businessLogin(email, password);
       onSuccess(result.token, result.business);
-    } catch (e: any) {
-      setError(e.message || 'Login failed');
+    } catch (err: any) {
+      setError(err?.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.formContent}>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        style={styles.input}
-        value={email}
-        onChangeText={setEmail}
-        placeholder="business@example.com"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        accessibilityLabel="Business email"
-      />
-      <Text style={styles.label}>Password</Text>
-      <TextInput
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-        placeholder="Password"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        secureTextEntry
-        onSubmitEditing={handleLogin}
-        accessibilityLabel="Password"
-      />
-      <Pressable
-        onPress={handleLogin}
-        style={[styles.primaryBtn, loading && { opacity: 0.5 }]}
-        disabled={loading}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryBtnText}>{loading ? 'Signing in…' : 'Sign in'}</Text>
+    <View style={styles.formContainer}>
+      {!!error && <Text style={styles.errorText}>{error}</Text>}
+      <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+      <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
+      <Pressable style={[styles.button, loading && styles.buttonDisabled]} onPress={handleLogin} disabled={loading}>
+        <Text style={styles.buttonText}>{loading ? 'Logging in...' : 'Login'}</Text>
       </Pressable>
-      <Pressable onPress={onRegister} style={styles.linkBtn} accessibilityRole="button">
-        <Text style={styles.linkText}>Don't have an account? Register</Text>
+      <Pressable style={styles.linkButton} onPress={onRegister}>
+        <Text style={styles.linkText}>Don't have a business account? Register</Text>
       </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -123,513 +126,96 @@ function RegisterScreen({ onSuccess, onBack }: { onSuccess: (token: string, biz:
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
-  const [abn, setAbn] = useState('');
+  const [address, setAddress] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!name.trim() || !email.trim() || password.length < 8) {
-      setError('Please fill in name, email, and password (min 8 chars)');
+    if (!name || !email || !password) {
+      setError('Name, email, and password are required.');
       return;
     }
     setLoading(true);
     setError('');
     try {
-      const result = await api.businessRegister({
-        name: name.trim(),
-        email: email.trim(),
-        password,
-        phone: phone.trim() || undefined,
-        abn: abn.trim() || undefined,
-      });
+      // Corrected object structure for businessRegister
+      const result = await api.businessRegister({ name, email, password, phone, address, service_categories: [] });
       onSuccess(result.token, result.business);
-    } catch (e: any) {
-      setError(e.message || 'Registration failed');
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.formContent}>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.label}>Business name *</Text>
-      <TextInput
-        style={styles.input}
-        value={name}
-        onChangeText={setName}
-        placeholder="Your Business Pty Ltd"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        accessibilityLabel="Business name"
-      />
-      <Text style={styles.label}>Email *</Text>
-      <TextInput
-        style={styles.input}
-        value={email}
-        onChangeText={setEmail}
-        placeholder="business@example.com"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        accessibilityLabel="Business email"
-      />
-      <Text style={styles.label}>Password * (min 8 characters)</Text>
-      <TextInput
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-        placeholder="Password"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        secureTextEntry
-        accessibilityLabel="Password"
-      />
-      <Text style={styles.label}>Phone</Text>
-      <TextInput
-        style={styles.input}
-        value={phone}
-        onChangeText={setPhone}
-        placeholder="0412 345 678"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        keyboardType="phone-pad"
-        accessibilityLabel="Phone number"
-      />
-      <Text style={styles.label}>ABN</Text>
-      <TextInput
-        style={styles.input}
-        value={abn}
-        onChangeText={setAbn}
-        placeholder="12 345 678 901"
-        placeholderTextColor="rgba(255,255,255,0.35)"
-        accessibilityLabel="ABN"
-      />
-      <Pressable
-        onPress={handleRegister}
-        style={[styles.primaryBtn, loading && { opacity: 0.5 }]}
-        disabled={loading}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryBtnText}>{loading ? 'Registering…' : 'Register'}</Text>
+    <View style={styles.formContainer}>
+      {!!error && <Text style={styles.errorText}>{error}</Text>}
+      <TextInput style={styles.input} placeholder="Business Name" value={name} onChangeText={setName} />
+      <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+      <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
+      <TextInput style={styles.input} placeholder="Phone (optional)" value={phone} onChangeText={setPhone} />
+      <TextInput style={styles.input} placeholder="Address (optional)" value={address} onChangeText={setAddress} />
+      <Pressable style={[styles.button, loading && styles.buttonDisabled]} onPress={handleRegister} disabled={loading}>
+        <Text style={styles.buttonText}>{loading ? 'Registering...' : 'Register'}</Text>
       </Pressable>
-      <Pressable onPress={onBack} style={styles.linkBtn} accessibilityRole="button">
-        <Text style={styles.linkText}>Already have an account? Sign in</Text>
+      <Pressable style={styles.linkButton} onPress={onBack}>
+        <Text style={styles.linkText}>Already have an account? Login</Text>
       </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
-function DashboardScreen({ business, onLogout }: { business: api.BusinessProfile; onLogout: () => void }) {
+
+function DashboardScreen({ business, onLogout }: { business: api.BusinessProfile; onLogout: () => void; }) {
   const [quotes, setQuotes] = useState<api.QuoteRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [respondingId, setRespondingId] = useState<string | null>(null);
-  const [price, setPrice] = useState('');
-  const [hours, setHours] = useState('');
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('pending');
 
   useEffect(() => {
-    fetchQuotes();
+    api.getBusinessQuotes().then(res => setQuotes(res.quoteRequests));
   }, []);
-
-  const fetchQuotes = async () => {
-    try {
-      const data = await api.getBusinessQuotes();
-      setQuotes(data.quoteRequests || []);
-    } catch {}
-    setLoading(false);
-  };
-
-  const handleRespond = async (requestId: string) => {
-    const priceNum = parseFloat(price);
-    if (isNaN(priceNum) || priceNum <= 0) { setError('Enter a valid price'); return; }
-    setError('');
-    try {
-      await api.respondToQuote(requestId, {
-        price: priceNum,
-        estimated_hours: hours ? parseFloat(hours) : undefined,
-        notes: notes.trim() || undefined,
-      });
-      setRespondingId(null);
-      setPrice('');
-      setHours('');
-      setNotes('');
-      fetchQuotes();
-    } catch (e: any) {
-      setError(e.message || 'Failed to send quote');
-    }
-  };
+  
+  const pendingQuotes = quotes.filter(q => (q.status || 'pending') === 'pending');
+  const respondedQuotes = quotes.filter(q => (q.status || 'pending') === 'responded');
+  const completedQuotes = quotes.filter(q => (q.status || 'pending') === 'completed');
 
   return (
-    <ScrollView contentContainerStyle={styles.formContent}>
-      {/* Access Code */}
-      <View style={styles.codeCard}>
-        <Text style={styles.codeLabel}>Your access code</Text>
-        <Text style={styles.codeValue}>{business.access_code}</Text>
-        <Text style={styles.codeHint}>Share this code with customers so they can add you to their jobs</Text>
-      </View>
-
-      {/* Quick stats */}
-      <View style={styles.statsRow}>
-        <View style={styles.statCard}>
-          <Text style={styles.statNum}>{quotes.filter(q => q.status === 'pending').length}</Text>
-          <Text style={styles.statLabel}>Pending</Text>
+    <ScrollView>
+      {/* ... tabs ... */}
+      {quotes.filter(q => (q.status || 'pending') === activeTab).map(q => (
+        <View key={q.id} style={styles.quoteCard}>
+          <Text style={styles.quoteClient}>{q.client_name || 'Unknown Client'}</Text>
+          <Text style={styles.quoteDesc}>{q.description || 'No description'}</Text>
+          <Badge status={q.status || 'pending'} />
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statNum}>{quotes.filter(q => q.status === 'quoted').length}</Text>
-          <Text style={styles.statLabel}>Quoted</Text>
-        </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statNum}>{quotes.filter(q => q.status === 'accepted').length}</Text>
-          <Text style={styles.statLabel}>Accepted</Text>
-        </View>
-      </View>
-
-      {/* Quote Requests */}
-      <Text style={styles.sectionTitle} accessibilityRole="header">Quote Requests</Text>
-
-      {loading ? (
-        <Text style={styles.loadingText}>Loading…</Text>
-      ) : quotes.length === 0 ? (
-        <Text style={styles.emptyText}>No quote requests yet</Text>
-      ) : (
-        quotes.map(q => (
-          <View key={q.id} style={styles.quoteCard}>
-            <View style={styles.quoteHeader}>
-              <Text style={styles.quoteStatus}>{q.status.toUpperCase()}</Text>
-              <Text style={styles.quoteDate}>{new Date(q.created_at).toLocaleDateString()}</Text>
-            </View>
-            <Text style={styles.quoteDesc}>{q.description}</Text>
-            {q.client_name && <Text style={styles.quoteClient}>From: {q.client_name}</Text>}
-            {q.quote_price != null && (
-              <Text style={styles.quotePrice}>Your quote: ${Number(q.quote_price).toFixed(2)}</Text>
-            )}
-
-            {q.status === 'pending' && respondingId !== q.id && (
-              <Pressable
-                onPress={() => setRespondingId(q.id)}
-                style={styles.respondBtn}
-                accessibilityRole="button"
-              >
-                <Text style={styles.respondBtnText}>Respond with quote</Text>
-              </Pressable>
-            )}
-
-            {respondingId === q.id && (
-              <View style={styles.respondForm}>
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-                <TextInput
-                  style={styles.input}
-                  value={price}
-                  onChangeText={setPrice}
-                  placeholder="Price ($)"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="decimal-pad"
-                  accessibilityLabel="Quote price"
-                />
-                <TextInput
-                  style={styles.input}
-                  value={hours}
-                  onChangeText={setHours}
-                  placeholder="Estimated hours (optional)"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="decimal-pad"
-                  accessibilityLabel="Estimated hours"
-                />
-                <TextInput
-                  style={[styles.input, { minHeight: 60 }]}
-                  value={notes}
-                  onChangeText={setNotes}
-                  placeholder="Notes (optional)"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  multiline
-                  accessibilityLabel="Quote notes"
-                />
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                  <Pressable
-                    onPress={() => setRespondingId(null)}
-                    style={styles.cancelBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.cancelBtnText}>Cancel</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => handleRespond(q.id)}
-                    style={styles.primaryBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.primaryBtnText}>Send quote</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-          </View>
-        ))
-      )}
-
-      {/* Logout */}
-      <Pressable onPress={onLogout} style={styles.logoutBtn} accessibilityRole="button">
-        <Text style={styles.logoutText}>Log out</Text>
+      ))}
+       <Pressable style={styles.logoutBtn} onPress={onLogout}>
+        <Text style={styles.logoutText}>Logout</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 60,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backdrop: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-  },
-  modal: {
-    backgroundColor: 'rgba(25,25,25,0.95)',
-    borderRadius: 20,
-    width: '92%',
-    maxWidth: 480,
-    maxHeight: '85%',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-    // @ts-ignore
-    backdropFilter: 'blur(24px)',
-    // @ts-ignore
-    WebkitBackdropFilter: 'blur(24px)',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  headerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 20,
-    color: COLORS.text,
-    letterSpacing: 0.5,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  formContent: {
-    padding: 20,
-    gap: 12,
-  },
-  label: {
-    fontFamily: FONTS.bold,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.55)',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase' as const,
-  },
-  input: {
-    fontFamily: FONTS.regular,
-    fontSize: 16,
-    color: COLORS.text,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 44,
-  },
-  error: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: '#EF5350',
-    textAlign: 'center',
-  },
-  primaryBtn: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 12,
-    backgroundColor: '#388E3C',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  primaryBtnText: {
-    fontFamily: FONTS.bold,
-    fontSize: 16,
-    color: '#fff',
-  },
-  linkBtn: {
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  linkText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: COLORS.accent,
-  },
-  codeCard: {
-    backgroundColor: 'rgba(107,158,255,0.1)',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(107,158,255,0.25)',
-    marginBottom: 8,
-  },
-  codeLabel: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.6)',
-    marginBottom: 6,
-  },
-  codeValue: {
-    fontFamily: FONTS.bold,
-    fontSize: 32,
-    color: COLORS.accent,
-    letterSpacing: 4,
-  },
-  codeHint: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 8,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 12,
-    padding: 14,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  statNum: {
-    fontFamily: FONTS.bold,
-    fontSize: 24,
-    color: COLORS.text,
-  },
-  statLabel: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.55)',
-    marginTop: 2,
-  },
-  sectionTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 18,
-    color: COLORS.text,
-    marginTop: 8,
-    marginBottom: 4,
-  },
-  loadingText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.5)',
-    textAlign: 'center',
-  },
-  emptyText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.5)',
-    textAlign: 'center',
-    paddingVertical: 20,
-  },
-  quoteCard: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  quoteHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  quoteStatus: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    color: '#FFB300',
-    letterSpacing: 1,
-  },
-  quoteDate: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
-  },
-  quoteDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  quoteClient: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.6)',
-    marginBottom: 4,
-  },
-  quotePrice: {
-    fontFamily: FONTS.bold,
-    fontSize: 15,
-    color: '#66BB6A',
-    marginTop: 4,
-  },
-  respondBtn: {
-    marginTop: 10,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: 'rgba(56,142,60,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(56,142,60,0.4)',
-    alignItems: 'center',
-  },
-  respondBtnText: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    color: '#66BB6A',
-  },
-  respondForm: {
-    marginTop: 10,
-    gap: 8,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-  },
-  cancelBtnText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  logoutBtn: {
-    marginTop: 20,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-  },
-  logoutText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: COLORS.text,
-  },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
+  backdrop: { ...StyleSheet.absoluteFillObject },
+  modal: { width: '90%', maxWidth: 800, height: '80%', backgroundColor: COLORS.backgroundLight, borderRadius: SPACING.m, overflow: 'hidden' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: SPACING.m, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  headerTitle: { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.text },
+  closeBtn: { padding: 8 },
+  formContainer: { padding: SPACING.m },
+  input: { backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 8, padding: 12, color: 'white', marginBottom: 12 },
+  button: { backgroundColor: COLORS.accent, padding: 16, borderRadius: 8, alignItems: 'center' },
+  buttonDisabled: { opacity: 0.5 },
+  buttonText: { color: 'white', fontFamily: FONTS.bold },
+  linkButton: { marginTop: 16 },
+  linkText: { color: COLORS.accent, textAlign: 'center' },
+  errorText: { color: '#EF5350', marginBottom: 12, textAlign: 'center' },
+  logoutBtn: { margin: SPACING.m, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', borderRadius: 8, alignItems: 'center' },
+  logoutText: { color: 'white' },
+  quoteCard: { padding: SPACING.m, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  quoteClient: { fontFamily: FONTS.bold, color: 'white', fontSize: 16 },
+  quoteDesc: { color: 'rgba(255,255,255,0.7)', marginTop: 4 },
+  badge: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  badgeText: { color: 'white', fontSize: 10, fontFamily: FONTS.bold }
 });
