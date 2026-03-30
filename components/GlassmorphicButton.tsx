@@ -23,6 +23,7 @@ const WEB_STYLES = `
     position: relative;
     display: inline-block;
     border-radius: 12px;
+    overflow: hidden;
     /* Raised 3-D look */
     box-shadow:
       0 8px 24px rgba(0,0,0,0.55),

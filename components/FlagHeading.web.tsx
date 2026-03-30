@@ -59,6 +59,10 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
       if (cancelled) return;
       const srcCtx = srcCanvas.getContext('2d')!;
 
+      // Ensure the source texture is fully opaque before drawing the flag.
+      srcCtx.fillStyle = '#012169';
+      srcCtx.fillRect(0, 0, flagW, flagH);
+
       // Draw flag at native 2:1 aspect ratio using "cover" mode
       // so the Union Jack and stars appear at natural scale
       const FLAG_ASPECT = 2; // Australian flag width:height = 2:1
@@ -107,7 +111,7 @@ export default function FlagHeading({ onFadeComplete, scale = 1 }: FlagHeadingPr
             dst[dstIdx] = src[srcIdx];
             dst[dstIdx + 1] = src[srcIdx + 1];
             dst[dstIdx + 2] = src[srcIdx + 2];
-            dst[dstIdx + 3] = src[srcIdx + 3];
+            dst[dstIdx + 3] = 255;
           }
         }
         waveCtx.putImageData(waveImage, 0, 0);
