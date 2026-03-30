@@ -9,7 +9,7 @@ ENV EXPO_PUBLIC_GOOGLE_MAPS_KEY=$EXPO_PUBLIC_GOOGLE_MAPS_KEY
 ENV EXPO_PUBLIC_GOOGLE_MAPS_ID=$EXPO_PUBLIC_GOOGLE_MAPS_ID
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm cache clean --force && npm ci
 
 COPY . .
 RUN npx expo export --platform web
@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/package.json server/package-lock.json ./
-RUN npm ci
+RUN npm cache clean --force && npm ci
 
 COPY server/ .
 RUN npm run build
@@ -49,7 +49,7 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Install production server deps only
 COPY server/package.json server/package-lock.json ./server/
-RUN cd server && npm ci --omit=dev
+RUN cd server && npm cache clean --force && npm ci --omit=dev
 
 # Copy compiled server
 COPY --from=server /app/server/dist ./server/dist
