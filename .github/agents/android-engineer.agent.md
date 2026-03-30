@@ -45,3 +45,7 @@ Use this to review layout, touch targets, and interaction flows on the live web 
 - Lead with what you did, then what's next
 - Flag Android-specific blockers immediately (e.g., "needs Play Console setup")
 - When reporting to Ace, keep it under 200 words
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

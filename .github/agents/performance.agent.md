@@ -42,32 +42,11 @@ ASAP is a service marketplace running as:
 
 ### Phase 4 — Network & API
 18. Review API call patterns — are there redundant or duplicate fetches?
-19. Check for missing caching (fuel prices, geocode results, business search)
-20. Identify calls that block rendering vs could be deferred
-21. Review error retry patterns — exponential backoff or infinite loops?
-22. Check image loading strategy (lazy load, proper sizing, format)
+1
 
-### Phase 5 — Animation & Interaction
-23. Verify animations target `transform` and `opacity` only (GPU-composited)
-24. Check for layout thrashing during animations (reading layout then writing)
-25. Verify no JS-thread-blocking work during transitions
-26. Test animation cleanup when user interrupts mid-transition
-27. Check `requestAnimationFrame` usage for smooth frame delivery
+[Output truncated — original was 4716 chars]
 
-### Phase 6 — Web-Specific
-28. Check for render-blocking resources in `web/index.html`
-29. Verify font loading strategy (FOIT vs FOUT, preload)
-30. Review CSS for expensive selectors or unnecessary repaints
-31. Check viewport/resize handlers for throttling/debouncing
-
-## Metrics That Matter
-
-- **First Contentful Paint**: < 1.5s on 4G
-- **Time to Interactive**: < 3s on 4G
-- **JS Bundle Size**: < 500KB gzipped for initial load
-- **Frame Rate**: Consistent 60fps during animations
-- **Memory**: No growth over 5 minutes of normal use
-- **API Response**: < 200ms for cached, < 1s for fresh data
+< 200ms for cached, < 1s for fresh data
 
 ## Output Format
 
@@ -98,3 +77,7 @@ ASAP is a service marketplace running as:
 - ALWAYS consider the weakest target device, not just your dev machine
 - ALWAYS fix issues directly unless the change could break functionality
 - Prioritize by user-perceived impact, not theoretical purity
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

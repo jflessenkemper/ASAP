@@ -38,33 +38,11 @@ ASAP is a service marketplace with:
 13. Scan for hardcoded secrets, API keys, or credentials in client-side code
 14. Verify `.env` files are gitignored and not bundled into client
 15. Check that error messages don't leak internal details (stack traces, DB structure)
-16. Review what user data is exposed in API responses (over-fetching)
-17. Verify PII handling compliance (what's logged, what's stored, what's transmitted)
+16. Review what user data 
 
-### Phase 4 — API Security
-18. Check CORS configuration — is it too permissive?
-19. Verify rate limiting on all public and sensitive endpoints
-20. Look for missing Content-Security-Policy, X-Frame-Options, and other security headers
-21. Check for HTTP (not HTTPS) calls to external services
-22. Review error handling — do catch blocks expose internals?
+[Output truncated — original was 4928 chars]
 
-### Phase 5 — Dependency & Configuration
-23. Run `npm audit` or check for known vulnerable dependencies
-24. Review Express middleware order (helmet, cors, body-parser limits)
-25. Check for debug/development code left in production paths
-26. Verify environment-specific configuration is correctly separated
-
-### Phase 6 — Client-Side Security
-27. Check what's stored in localStorage/AsyncStorage — any tokens or PII exposed?
-28. Review all `Linking.openURL` calls for URL injection
-29. Verify deep link / URL scheme handling doesn't allow hijacking
-30. Check for sensitive data in React component state that persists after logout
-
-## Severity Classification
-
-- **🔴 CRITICAL** — Exploitable now with direct user impact (auth bypass, SQL injection, exposed secrets)
-- **🟠 HIGH** — Exploitable with some effort, significant risk (XSS, IDOR, missing rate limits on auth)
-- **🟡 MEDIUM** — Defense-in-depth gap, harder to exploit (missing headers, verbose errors, weak CORS)
+ verbose errors, weak CORS)
 - **🔵 LOW** — Best practice issue, minimal direct risk (dependency warnings, logging gaps)
 
 ## Output Format
@@ -90,3 +68,7 @@ ASAP is a service marketplace with:
 - ALWAYS provide working fix code, not just descriptions
 - ALWAYS check both the happy path AND error/edge-case paths
 - Flag issues found, then fix them directly in the codebase unless the fix could break functionality (in which case, report and ask)
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**
