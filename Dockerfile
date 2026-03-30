@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/package.json server/package-lock.json ./
-RUN npm cache clean --force && npm ci --verbose
+RUN npm ci
 
 COPY server/ .
 RUN npm run build
