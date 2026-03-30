@@ -4,7 +4,7 @@ import { agentRespond, ConversationMessage } from '../claude';
 import { appendToMemory, getMemoryContext, loadMemory, saveMemory, clearMemory, compressMemory } from '../memory';
 import { documentToChannel } from './documentation';
 import { sendAgentMessage, clearHistory } from './textChannel';
-import { startCall, endCall, isCallActive } from './callSession';
+import { startCall, endCall, isCallActive, VOICE_SPEAKERS } from './callSession';
 import { makeOutboundCall, startConferenceCall, isTelephonyAvailable } from '../services/telephony';
 import { getBotChannels } from '../bot';
 import { approveAdditionalBudget, getUsageReport, refreshLiveBillingData, refreshUsageDashboard } from '../usage';

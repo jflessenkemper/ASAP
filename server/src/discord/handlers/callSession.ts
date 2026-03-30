@@ -13,7 +13,7 @@ import { getThinkingChime } from '../voice/thinkingSound';
 import { recordVoiceCallStart, recordVoiceCallEnd, recordThinkingChimePlayed } from '../metrics';
 
 /** Only Riley (EA) and Ace (Developer) speak in voice calls */
-const VOICE_SPEAKERS = new Set(['executive-assistant', 'developer']);
+export const VOICE_SPEAKERS = new Set(['executive-assistant', 'developer']);
 
 /** Heartbeat interval to detect stale connections (every 2 minutes) */
 const HEARTBEAT_INTERVAL = 2 * 60 * 1000;
