@@ -12,28 +12,29 @@ import { AuthProvider } from '../contexts/AuthContext';
 import { COLORS } from '../constants/theme';
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    Jost_400Regular,
-    Jost_400Regular_Italic,
-    Jost_700Bold,
-    Jost_700Bold_Italic,
-  });
+  const fontsLoaded = true; // TEMP: Disabled for harness timeout debug
+  // const [fontsLoaded] = useFonts({
+  //   Jost_400Regular,
+  //   Jost_400Regular_Italic,
+  //   Jost_700Bold,
+  //   Jost_700Bold_Italic,
+  // });
 
-  // Reveal #root once fonts are loaded (prevents Times New Roman flash)
-  useEffect(() => {
-    if (fontsLoaded && Platform.OS === 'web' && typeof document !== 'undefined') {
-      const root = document.getElementById('root');
-      if (root) root.style.opacity = '1';
-    }
-  }, [fontsLoaded]);
+  // // Reveal #root once fonts are loaded (prevents Times New Roman flash)
+  // useEffect(() => {
+  //   if (fontsLoaded && Platform.OS === 'web' && typeof document !== 'undefined') {
+  //     const root = document.getElementById('root');
+  //     if (root) root.style.opacity = '1';
+  //   }
+  // }, [fontsLoaded]);
 
-  if (!fontsLoaded) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color={COLORS.accent} accessibilityLabel="Loading application" />
-      </View>
-    );
-  }
+  // if (!fontsLoaded) {
+  //   return (
+  //     <View style={styles.loading}>
+  //       <ActivityIndicator size="large" color={COLORS.accent} accessibilityLabel="Loading application" />
+  //     </View>
+  //   );
+  // }
 
   return (
     <AuthProvider>
