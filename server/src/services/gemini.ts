@@ -5,12 +5,12 @@ const genAI = process.env.GEMINI_API_KEY
   : null;
 
 function getModel() {
-  return genAI?.getGenerativeModel({ model: 'gemini-1.5-flash' }) ?? null;
+  return genAI?.getGenerativeModel({ model: 'gemini-pro' }) ?? null;
 }
 
 function getGroundedModel() {
   return genAI?.getGenerativeModel({
-    model: 'gemini-1.5-flash',
+    model: 'gemini-pro',
     tools: [{
       googleSearchRetrieval: {
         dynamicRetrievalConfig: {
