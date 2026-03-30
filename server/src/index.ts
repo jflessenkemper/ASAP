@@ -31,6 +31,9 @@ const app = express();
 
 // Trust the first proxy hop (Cloud Run) for rate limiting
 app.set('trust proxy', 1);
+
+// Trust the first proxy hop (Cloud Run) for rate limiting
+app.set('trust proxy', 1);
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const IS_CLOUD_RUN = !!process.env.K_SERVICE || !!process.env.K_REVISION;
 // Discord voice requires UDP. Cloud Run is HTTP-only, so force-disable bot there.
