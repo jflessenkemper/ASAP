@@ -39,6 +39,7 @@ interface FloatingSearchBarProps {
   isRecording?: boolean;
   isLoading?: boolean;
   placeholder?: string;
+  containerStyle?: any;
 }
 
 export default function FloatingSearchBar({
@@ -47,7 +48,8 @@ export default function FloatingSearchBar({
   onVoiceStop,
   isRecording = false,
   isLoading = false,
-  placeholder = 'What do you need done?',
+  placeholder = 'Search services, fuel or shops...',
+  containerStyle,
 }: FloatingSearchBarProps) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -85,7 +87,7 @@ export default function FloatingSearchBar({
   }, [isRecording, onVoiceStart, onVoiceStop]);
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, containerStyle]}>
       <View style={[styles.bar, focused && styles.barFocused]}>
         <View style={styles.searchIcon}><SvgSearch color="rgba(255,255,255,0.5)" /></View>
 
@@ -153,7 +155,7 @@ export default function FloatingSearchBar({
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
-    bottom: 36,
+    bottom: 96,
     left: 0,
     right: 0,
     zIndex: 20,
