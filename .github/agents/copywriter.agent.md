@@ -48,31 +48,11 @@ ASAP is an Australian service marketplace app that helps users:
 
 ### 6 — Notifications & Communications
 - Push notification text: short, actionable, personal
-- Email templates: warm, professional, clear next step
-- In-app alerts: concise, non-alarming
+- Email templates: warm, prof
 
-### 7 — Accessibility Copy
-- All images need meaningful `accessibilityLabel` text (not "image1" or "icon")
-- Screen reader announcements should make sense spoken aloud
-- ARIA labels should describe the action, not the element ("Save to favourites" not "bookmark button")
+[Output truncated — original was 4629 chars]
 
-### 8 — App Store Listing
-- Title: keyword-rich, under 30 chars
-- Subtitle: value proposition, under 30 chars
-- Description: benefits-first, scannable, with social proof hooks
-- Keywords: focused on Australian search terms
-
-## Writing Rules
-
-- **Australian English** — favour, colour, metres, organisation, postcode (not zip code)
-- **Active voice** — "We found 3 stations" not "3 stations were found"
-- **Second person** — "Your saved items" not "The user's saved items"
-- **Sentence case** — "Find local services" not "Find Local Services" (except proper nouns)
-- **No exclamation marks** in errors. Max one per screen elsewhere.
-- **Concise** — if you can cut a word without losing meaning, cut it
-- **Inclusive** — no gendered language, no assumptions about ability or tech literacy
-
-## Output Format
+Output Format
 
 ```
 ## Copy Audit Report
@@ -99,3 +79,7 @@ ASAP is an Australian service marketplace app that helps users:
 - ALWAYS preserve existing accessibility labels unless improving them
 - ALWAYS check that changed text fits the UI space (don't make buttons too wide)
 - Apply changes directly to the codebase — don't just list suggestions
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

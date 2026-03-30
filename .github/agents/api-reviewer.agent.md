@@ -33,7 +33,7 @@ ASAP backend:
 
 ### 3 — Response Consistency
 - All endpoints should follow the same envelope format
-- Error responses must have consistent shape: `{ error: string, code?: string }`
+- Error responses must have a consistent shape: `{ error: string, code?: string }`
 - Success responses should not leak internal fields (database IDs, timestamps in wrong format)
 - Check pagination for list endpoints (offset/limit or cursor-based)
 - Verify HTTP status codes are correct (201 for creation, 204 for delete, not just 200 for everything)
@@ -42,34 +42,11 @@ ASAP backend:
 - Check if API paths are versioned (`/api/v1/...`) or unversioned
 - Identify endpoints where a response shape change would break old app versions
 - Review how the client SDK handles unknown/extra fields (forward compatibility)
-- Flag any changes that would break the current `services/api.ts` contract
+- Flag any changes th
 
-### 5 — Error Handling
-- Every route must have try/catch with safe error responses
-- Database errors must not leak query details or table names
-- External API failures (Google Maps, Gemini) must be handled gracefully
-- Rate limit responses should include `Retry-After` header
-- Auth errors should not reveal whether an account exists
+[Output truncated — original was 4560 chars]
 
-### 6 — Performance at Scale
-- Identify N+1 query patterns (loop of individual queries instead of batch)
-- Check for missing database indexes on frequently queried columns
-- Verify connection pool usage (no connection leaks)
-- Check for endpoints that fetch more data than needed (SELECT *)
-- Identify candidates for caching (fuel prices, geocode results)
-
-### 7 — Documentation
-- Generate or verify API documentation matches actual implementation
-- Check that `services/api.ts` types match actual server response shapes
-- Identify mismatches between frontend expectations and backend reality
-
-## Output Format
-
-```
-## API Review Report
-
-### Endpoint Map
-| Method | Path | Auth | Status |
+ | Auth | Status |
 |--------|------|------|--------|
 | POST | /api/auth/login | No | ✅ |
 | GET | /api/fuel | Yes | ⚠️ issues |
@@ -93,3 +70,7 @@ ASAP backend:
 - ALWAYS verify that error paths return proper status codes, not just 500
 - ALWAYS consider that old app versions may still be calling these endpoints
 - Prefer fixing the server route code directly, but flag any change that requires a matching client SDK update
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

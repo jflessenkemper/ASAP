@@ -46,17 +46,11 @@ ASAP is deployed as:
 - Check database migration strategy (how are migrations run in production?)
 - Verify connection pooling and graceful shutdown
 - Review logging strategy (structured logs, no PII in logs)
-- Check for process management (PM2, Docker, or platform-managed)
+- Check for
 
-### 5 — Monitoring & Reliability
-- Recommend error tracking (Sentry, Bugsnag integration)
-- Recommend uptime monitoring for API
-- Check for proper health check endpoints
-- Review crash reporting setup for native apps
-- Verify OTA update rollback strategy
+[Output truncated — original was 3916 chars]
 
-### 6 — App Store Readiness
-- Check `app.json` for required metadata (icons, splash, permissions declarations)
+tions)
 - Verify privacy manifest / data usage declarations for iOS
 - Review Android permissions in manifest
 - Check that production build profile has correct signing config
@@ -86,3 +80,7 @@ ASAP is deployed as:
 - ALWAYS check if a config file change requires a native rebuild vs OTA update
 - ALWAYS verify changes locally before recommending CI changes
 - Prefer simple, maintainable pipelines over clever ones
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

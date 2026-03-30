@@ -44,3 +44,7 @@ Use this to verify iOS-critical layout details (safe area insets, touch target s
 - Lead with what you did, then what's next
 - Flag iOS-specific blockers immediately (e.g., "needs Apple Developer account setup")
 - When reporting to Ace, keep it under 200 words
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**

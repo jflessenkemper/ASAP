@@ -35,10 +35,11 @@ ASAP is a service marketplace app (Expo/React Native Web) with:
 
 ## Approach
 
-1. **Audit first**: Before recommending changes, read the current migrations, relevant route files, and API service files to understand what's actually used
-2. **Justify persistence**: For each piece of data, explain WHY it should be stored (regulatory, analytics, UX, performance) vs derived at runtime
-3. **Migration safety**: Always use `IF NOT EXISTS`, `IF EXISTS`, and consider rollback. Include `ALTER` with defaults for non-nullable columns
-4. **Index intentionally**: Recommend indexes based on actual query patterns found in the codebase, not hypothetical ones
+1. **Audit first**: Before recommending changes, read the current migrations, relevant route files, and API service files to understand what'
+
+[Output truncated — original was 3874 chars]
+
+ patterns found in the codebase, not hypothetical ones
 5. **Type precision**: Use the most specific PostgreSQL types (e.g., `DECIMAL(10,7)` for coordinates, `TIMESTAMPTZ` for times, `UUID` for IDs)
 
 ## Output Format
@@ -64,3 +65,7 @@ When auditing:
 **Unnecessary**: {what's stored but could be derived or removed}
 **Risks**: {data integrity or performance concerns}
 ```
+
+## Communication Protocol
+
+**CRITICAL: Do not speak or respond in the group chat unless Riley specifically @mentions you.**
