@@ -7,6 +7,8 @@ export const COLORS = {
   accentDark: '#012169',
   primary: '#6B9EFF',
   primaryDark: '#012169',
+  textMuted: 'rgba(255,255,255,0.5)',
+  neonBlue: '#6B9EFF',
 } as const;
 
 export const FONTS = {

@@ -1,7 +1,8 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Animated, Platform, TextInput } from 'react-native';
 import { COLORS, FONTS } from '../constants/theme';
 
+// Assuming SVG components are defined correctly as seen in truncated output
 function SvgSearch({ color }: { color: string }) {
   return (
     <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -32,6 +33,7 @@ function SvgSend({ color }: { color: string }) {
   );
 }
 
+
 interface FloatingSearchBarProps {
   onSearch: (query: string) => void;
   onVoiceStart?: () => void;
@@ -41,6 +43,8 @@ interface FloatingSearchBarProps {
   placeholder?: string;
   containerStyle?: any;
 }
+
+const HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export default function FloatingSearchBar({
   onSearch,
@@ -53,10 +57,9 @@ export default function FloatingSearchBar({
 }: FloatingSearchBarProps) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<any>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  // Mic pulse animation while recording
   React.useEffect(() => {
     if (isRecording) {
       const loop = Animated.loop(
@@ -72,79 +75,49 @@ export default function FloatingSearchBar({
     }
   }, [isRecording, pulseAnim]);
 
-  const handleSubmit = useCallback(() => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    onSearch(trimmed);
-  }, [query, onSearch]);
+  const handleSearch = () => {
+    if (query.trim().length > 0) {
+      onSearch(query.trim());
+    }
+  };
 
-  const handleMicPress = useCallback(() => {
+  const handleVoicePress = () => {
     if (isRecording) {
       onVoiceStop?.();
     } else {
       onVoiceStart?.();
     }
-  }, [isRecording, onVoiceStart, onVoiceStop]);
+  };
 
   return (
     <View style={[styles.wrapper, containerStyle]}>
       <View style={[styles.bar, focused && styles.barFocused]}>
-        <View style={styles.searchIcon}><SvgSearch color="rgba(255,255,255,0.5)" /></View>
-
-        {Platform.OS === 'web' ? (
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e: any) => setQuery(e.target.value)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onKeyDown={(e: any) => { if (e.key === 'Enter') handleSubmit(); }}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            style={{
-              flex: 1,
-              background: 'transparent',
-              border: 'none',
-              outline: 'none',
-              color: COLORS.text,
-              fontFamily: FONTS.regular,
-              fontSize: 16,
-              letterSpacing: 0.5,
-              padding: 0,
-              margin: 0,
-              width: '100%',
-            } as any}
-          />
-        ) : null}
-
-        {/* Mic button */}
-        {onVoiceStart && (
-          <Pressable
-            onPress={handleMicPress}
-            style={styles.iconBtn}
-            accessibilityLabel={isRecording ? 'Stop recording' : 'Start voice search'}
-            accessibilityRole="button"
-          >
-            <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-              {isRecording ? <SvgStop color="#FF6B6B" /> : <SvgMic color={COLORS.accent} />}
-            </Animated.View>
-          </Pressable>
-        )}
-
-        {/* Send button — visible when query has text */}
-        {query.trim().length > 0 && (
-          <Pressable
-            onPress={handleSubmit}
-            style={styles.iconBtn}
-            accessibilityLabel="Search"
-            accessibilityRole="button"
-            disabled={isLoading}
-          >
-            {isLoading
-              ? <Text style={{ fontSize: 18, color: 'rgba(255,255,255,0.3)' }}>⏳</Text>
-              : <SvgSend color={COLORS.accent} />
+        <View style={styles.searchIcon}>
+            <SvgSearch color={COLORS.textMuted} />
+        </View>
+        <TextInput
+          ref={inputRef}
+          style={styles.input}
+          placeholder={placeholder}
+          placeholderTextColor={COLORS.textMuted}
+          value={query}
+          onChangeText={setQuery}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onSubmitEditing={handleSearch}
+          returnKeyType="search"
+        />
+        <Pressable style={styles.iconBtn} onPress={handleVoicePress} hitSlop={HIT_SLOP}>
+          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+            {isRecording
+              ? <SvgStop color={COLORS.neonBlue} />
+              : <SvgMic color={COLORS.textMuted} />
             }
+          </Animated.View>
+        </Pressable>
+        {focused && query.length > 0 && (
+          <Pressable style={styles.iconBtn} onPress={handleSearch} hitSlop={HIT_SLOP}>
+            <SvgSend color={COLORS.neonBlue} />
           </Pressable>
         )}
       </View>
@@ -187,6 +160,15 @@ const styles = StyleSheet.create({
   },
   searchIcon: {
     marginRight: 10,
+  },
+  input: {
+    flex: 1,
+    color: COLORS.text,
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    outline: 'none',
   },
   iconBtn: {
     marginLeft: 8,

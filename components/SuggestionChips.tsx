@@ -1,5 +1,5 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
+import React, { useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable, Animated, ScrollView } from 'react-native';
 import { COLORS, FONTS } from '../constants/theme';
 
 export interface Chip {
@@ -24,7 +24,7 @@ interface SuggestionChipsProps {
 }
 
 const CHIP_GAP = 8;
-const SCROLL_SPEED = 30; // pixels per second
+const HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
 export default function SuggestionChips({
   chips = DEFAULT_CHIPS,
@@ -32,9 +32,6 @@ export default function SuggestionChips({
   visible = true,
 }: SuggestionChipsProps) {
   const fadeAnim = useRef(new Animated.Value(visible ? 1 : 0)).current;
-  const scrollX = useRef(new Animated.Value(0)).current;
-  const [halfWidth, setHalfWidth] = useState(0);
-  const animRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
     Animated.timing(fadeAnim, {
@@ -44,80 +41,42 @@ export default function SuggestionChips({
     }).start();
   }, [visible, fadeAnim]);
 
-  // Start marquee loop once we know the content width
-  useEffect(() => {
-    if (halfWidth <= 0 || !visible) {
-      animRef.current?.stop();
-      return;
-    }
-    const duration = (halfWidth / SCROLL_SPEED) * 1000;
-    scrollX.setValue(0);
-    const loop = Animated.loop(
-      Animated.timing(scrollX, {
-        toValue: -halfWidth,
-        duration,
-        useNativeDriver: true,
-        // @ts-ignore - linear easing
-        easing: (t: number) => t,
-      }),
-    );
-    animRef.current = loop;
-    loop.start();
-    return () => loop.stop();
-  }, [halfWidth, visible, scrollX]);
-
-  const onHalfLayout = useCallback((e: any) => {
-    const w = e.nativeEvent.layout.width;
-    if (w > 0) setHalfWidth(w);
-  }, []);
-
-  const renderChips = (keyPrefix: string) =>
-    chips.map((chip, i) => (
-      <Pressable
-        key={`${keyPrefix}-${i}`}
-        onPress={() => onSelect(chip)}
-        style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
-        accessibilityRole="button"
-        accessibilityLabel={chip.label}
-      >
-        {chip.emoji && <Text style={styles.chipIcon}>{chip.emoji}</Text>}
-        <Text style={styles.chipText}>{chip.label}</Text>
-      </Pressable>
-    ));
-
   return (
-    <Animated.View style={[styles.container, { opacity: fadeAnim }]} pointerEvents={visible ? 'auto' : 'none'}>
-      <View style={styles.marqueeClip}>
-        <Animated.View style={[styles.marqueeTrack, { transform: [{ translateX: scrollX }] }]}>  
-          <View style={styles.scroll} onLayout={onHalfLayout}>
-            {renderChips('a')}
-          </View>
-          <View style={styles.scroll}>
-            {renderChips('b')}
-          </View>
-        </Animated.View>
-      </View>
+    <Animated.View style={[styles.wrapper, { opacity: fadeAnim, transform: [{ translateY: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {chips.map((chip, i) => (
+          <Pressable
+            key={i}
+            onPress={() => onSelect(chip)}
+            style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={chip.label}
+            hitSlop={HIT_SLOP}
+          >
+            {chip.emoji && <Text style={styles.chipIcon}>{chip.emoji}</Text>}
+            <Text style={styles.chipText}>{chip.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  wrapper: {
     position: 'absolute',
-    bottom: 94,
+    bottom: 156, // Clears the search bar and nav pill
     left: 0,
     right: 0,
     zIndex: 19,
   },
-  marqueeClip: {
-    overflow: 'hidden',
-  },
-  marqueeTrack: {
+  scrollContent: {
+    paddingHorizontal: 16,
     flexDirection: 'row',
-  },
-  scroll: {
-    flexDirection: 'row',
-    paddingRight: CHIP_GAP,
     gap: CHIP_GAP,
   },
   chip: {
