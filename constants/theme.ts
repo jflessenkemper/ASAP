@@ -5,6 +5,8 @@ export const COLORS = {
   text: '#FFFFFF',
   accent: '#6B9EFF',
   accentDark: '#012169',
+  primary: '#6B9EFF',
+  primaryDark: '#012169',
 } as const;
 
 export const FONTS = {
@@ -30,16 +32,16 @@ export const BORDER_RADIUS = {
 } as const;
 
 export const DARK_MAP_STYLE = [
-  { elementType: 'geometry', stylers: [{ color: '#212121' }] },
+  { elementType: 'geometry', stylers: [{ color: '#010d26' }] },
   { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#757575' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#212121' }] },
-  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#757575' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#2a2a2a' }] },
-  { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#2c2c2c' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#212121' }] },
-  { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#3c3c3c' }] },
-  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#2f2f2f' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#000000' }] },
-  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3d3d3d' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#6B9EFF' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#010d26' }] },
+  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#1f4287' }] },
+  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#081c3b' }] },
+  { featureType: 'road', elementType: 'geometry.fill', stylers: [{ color: '#1f4287' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#010d26' }] },
+  { featureType: 'road.highway', elementType: 'geometry.fill', stylers: [{ color: '#278ea5' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#132c52' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0e2f44' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#278ea5' }] },
 ] as const;

@@ -202,6 +202,7 @@ export interface Job {
   client_avatar_url?: string;
   employee_name?: string;
   employee_avatar_url?: string;
+  distance_km?: number;
 }
 
 export interface QuoteRequest {
@@ -218,6 +219,7 @@ export interface QuoteRequest {
   quote_hours?: number | null;
   quote_notes?: string | null;
   quote_created_at?: string | null;
+  description?: string;
 }
 
 export interface Quote {

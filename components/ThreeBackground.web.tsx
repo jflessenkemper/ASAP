@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type * as THREE from 'three';
-import { COLORS } from '../../constants/theme';
+import { COLORS } from '../constants/theme';
 // Three.js is dynamically imported inside useEffect to keep it out of the initial bundle (~640KB)
 
 const MAX_RIPPLES = 5;
@@ -52,7 +52,7 @@ type RenderPayload = {
 };
 
 export default function ThreeBackground() {
-  const containerRef = useRef<View | HTMLDivElement>(null);
+  const containerRef = useRef<any>(null);
   const renderRef = useRef<RenderPayload | null>(null);
   const clockRef = useRef<THREE.Clock | null>(null);
   const frameIdRef = useRef(0);
@@ -119,11 +119,11 @@ export default function ThreeBackground() {
       if (renderRef.current) {
         const { renderer, scene } = renderRef.current;
         if (scene) {
-          scene.traverse(object => {
-            if (object instanceof THREE.Mesh) {
+          scene.traverse((object: any) => {
+            if (object.isMesh) {
               object.geometry?.dispose();
               if (Array.isArray(object.material)) {
-                object.material.forEach(mat => mat.dispose());
+                object.material.forEach((mat: any) => mat.dispose());
               } else {
                 object.material?.dispose();
               }

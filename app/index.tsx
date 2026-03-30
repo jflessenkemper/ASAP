@@ -181,12 +181,18 @@ export default function HomeScreen() {
     }
   }, [auth.user, auth.userType, auth.isLoading, liftSplash, translateY, viewportHeight]);
 
+  // Three.js ready gate — fallback after 1.5s to ensure app loads
+  useEffect(() => {
+    const timer = setTimeout(() => setThreeReady(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Fade in app once Three.js is ready — lift splash, then start animations
   useEffect(() => {
     if (threeReady) {
       liftSplash();
     }
-  }, [threeReady]);
+  }, [threeReady, liftSplash]);
 
   // Show button after typing completes
   useEffect(() => {

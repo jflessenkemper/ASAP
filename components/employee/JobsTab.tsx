@@ -322,7 +322,7 @@ export default function JobsTab() {
                 {selectedJob.is_free ? 'FREE' : `$${Number(selectedJob.total_cost).toFixed(2)}`}
               </Text>
               <Text style={styles.completedDuration}>
-                Duration: {Math.floor(selectedJob.total_seconds / 60)}m {selectedJob.total_seconds % 60}s
+                Duration: {Math.floor((selectedJob.total_seconds ?? 0) / 60)}m {(selectedJob.total_seconds ?? 0) % 60}s
               </Text>
             </View>
           )}

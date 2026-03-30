@@ -3,8 +3,8 @@ import * as api from '../services/api';
 
 interface AuthState {
   isLoading: boolean;
-  userType: 'client' | 'employee' | null;
-  user: api.ClientUser | api.EmployeeUser | null;
+  userType: 'client' | 'employee' | 'business' | null;
+  user: api.ClientUser | api.EmployeeUser | api.BusinessProfile | null;
   token: string | null;
 }
 
@@ -15,7 +15,7 @@ interface AuthContextValue extends AuthState {
   verifyEmployee2FA: (employee_id: string, code: string) => Promise<void>;
   testLogin: (username: string, password: string) => Promise<void>;
   updateUserLocation: (latitude: number, longitude: number) => Promise<void>;
-  setUser: (user: api.ClientUser | api.EmployeeUser) => void;
+  setUser: (user: api.ClientUser | api.EmployeeUser | api.BusinessProfile) => void;
   logout: () => Promise<void>;
 }
 
@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try { await api.updateLocation(latitude, longitude); } catch {}
   }, []);
 
-  const setUser = useCallback((user: api.ClientUser | api.EmployeeUser) => {
+  const setUser = useCallback((user: api.ClientUser | api.EmployeeUser | api.BusinessProfile) => {
     setState(prev => ({ ...prev, user }));
   }, []);
 
