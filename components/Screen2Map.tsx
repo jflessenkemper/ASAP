@@ -13,6 +13,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [useApple, setUseApple] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
 
   // ── Apple MapKit JS ──
   useEffect(() => {
@@ -49,6 +50,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         map.setCameraDistanceAnimated(50000); // ~zoom 11 equivalent
         mapRef.current = map;
         setUseApple(true);
+        setMapReady(true);
 
         // IP geolocation fallback
         if (!location) {
@@ -168,6 +170,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         mapOptions.styles = DARK_MAP_STYLE;
       }
       mapRef.current = new google.maps.Map(mapDivRef.current, mapOptions);
+      setMapReady(true);
       if (!location) {
         getIpGeolocation()
           .then(geo => {
@@ -270,7 +273,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         }
       }
     }
-  }, [location, useApple]);
+  }, [location, useApple, mapReady, zoom, tilt, onZoomStart, onZoomComplete]);
 
   // Toggle map interactivity dynamically
   useEffect(() => {
@@ -297,7 +300,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         });
       }
     }
-  }, [interactive, useApple]);
+  }, [interactive, useApple, mapReady]);
 
   // Animate zoom level gradually when it changes, then apply tilt
   useEffect(() => {
@@ -348,7 +351,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
       }, 500);
       return () => clearInterval(timer);
     }
-  }, [zoom, tilt, useApple]);
+  }, [zoom, tilt, useApple, mapReady, onZoomComplete]);
 
   // Render markers on the map
   const markerRefsGoogle = useRef<any[]>([]);
@@ -441,7 +444,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         }
       });
     }
-  }, [markers, useApple]);
+  }, [markers, useApple, mapReady]);
 
   return (
     <div
