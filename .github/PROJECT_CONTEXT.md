@@ -134,5 +134,5 @@ server/
 - **Token limit**: 2M tokens/day default (`DAILY_LIMIT_CLAUDE_TOKENS`).
 - **Budget awareness**: Every agent sees remaining budget in their system prompt.
 - **Low-budget mode**: When <$0.50 remaining, agents get an explicit efficiency warning.
-- **Tool subsets**: Review agents get 10 read-only tools (vs 40 for Ace/Riley/Jude).
+- **Tool subsets**: Review agents get a restricted read/diagnostic toolset. Mutating repo and mutating GCP tools are limited to full-tool agents (Ace/Riley/Jude).
 - **Concurrency**: Max 3 simultaneous Claude requests with 3-second staggering.
