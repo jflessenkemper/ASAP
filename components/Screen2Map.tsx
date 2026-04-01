@@ -2,6 +2,11 @@ import React, { useRef, useState, useEffect } from 'react';
 import { DARK_MAP_STYLE } from '../constants/theme';
 import { isAppleDevice, API_BASE, getIpGeolocation } from '../utils/helpers';
 
+const FALLBACK_ASAP_GOOGLE_MAP_ID = '3fe46109bcc2ed9619385395';
+const ASAP_GOOGLE_MAP_ID = (process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || FALLBACK_ASAP_GOOGLE_MAP_ID).trim();
+const SHOULD_PREFER_GOOGLE_MAPS = ASAP_GOOGLE_MAP_ID.length > 0;
+const SHOULD_TRY_APPLE_MAPKIT = isAppleDevice && !SHOULD_PREFER_GOOGLE_MAPS;
+
 export interface MapMarker {
   lat: number;
   lng: number;
@@ -15,9 +20,9 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   const [useApple, setUseApple] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  // ── Apple MapKit JS ──
+  // ── Apple MapKit JS fallback ──
   useEffect(() => {
-    if (typeof window === 'undefined' || !isAppleDevice) return;
+    if (typeof window === 'undefined' || !SHOULD_TRY_APPLE_MAPKIT) return;
 
     const initAppleMap = async () => {
       const mapkit = (window as any).mapkit;
@@ -91,8 +96,8 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   // ── Google Maps fallback (non-Apple or if MapKit token unavailable) ──
   useEffect(() => {
     if (typeof window === 'undefined' || mapRef.current) return;
-    // On Apple devices, wait a moment for MapKit to try first
-    const delay = isAppleDevice ? 2000 : 0;
+    // Only delay when we are intentionally letting Apple MapKit try first.
+    const delay = SHOULD_TRY_APPLE_MAPKIT ? 2000 : 0;
     const timer = setTimeout(() => {
       if (mapRef.current) return; // Apple Maps succeeded
       initGoogleMap();
@@ -109,7 +114,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
       ([entry]) => {
         if (entry.isIntersecting) {
           if (!mapRef.current) {
-            const delay = isAppleDevice ? 2000 : 0;
+            const delay = SHOULD_TRY_APPLE_MAPKIT ? 2000 : 0;
             setTimeout(() => {
               if (!mapRef.current) initGoogleMap();
             }, delay);
@@ -151,19 +156,20 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     const init = () => {
       const google = (window as any).google;
       if (!google?.maps || !mapDivRef.current || mapRef.current) return;
-      const googleMapId = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || '';
+      const googleMapId = ASAP_GOOGLE_MAP_ID;
       const mapOptions: any = {
         center: location || { lat: -33.8688, lng: 151.2093 },
         zoom: Math.min(zoom, 11),
         disableDefaultUI: true,
         gestureHandling: interactive ? 'auto' : 'none',
         keyboardShortcuts: false,
+        backgroundColor: '#0b1220',
       };
-      // Vector maps (mapId) enable 3D tilt + buildings — use cloud styling
-      // Raster maps use local DARK_MAP_STYLE
+      // Prefer the branded ASAP cloud-styled Google map on the Dive In screen.
       if (googleMapId) {
         mapOptions.mapId = googleMapId;
         mapOptions.colorScheme = google.maps.ColorScheme?.DARK || 'DARK';
+        mapOptions.renderingType = google.maps.RenderingType?.VECTOR;
         mapOptions.tilt = 0;
         mapOptions.heading = 0;
       } else {

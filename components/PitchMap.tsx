@@ -2,6 +2,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Animated } from 'react-native';
 import { COLORS, FONTS, DARK_MAP_STYLE } from '../constants/theme';
 
+const FALLBACK_ASAP_GOOGLE_MAP_ID = '3fe46109bcc2ed9619385395';
+const ASAP_GOOGLE_MAP_ID = (process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || FALLBACK_ASAP_GOOGLE_MAP_ID).trim();
+
 export default function PitchMap({ opacity, lat, lng }: { opacity: Animated.Value; lat: number; lng: number }) {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
@@ -64,14 +67,24 @@ export default function PitchMap({ opacity, lat, lng }: { opacity: Animated.Valu
   const createMap = (google: any, lat: number, lng: number) => {
     if (!mapDivRef.current || mapRef.current) return;
 
-    const map = new google.maps.Map(mapDivRef.current, {
+    const mapOptions: any = {
       center: { lat, lng },
       zoom: 15,
-      styles: DARK_MAP_STYLE,
       disableDefaultUI: true,
       zoomControl: false,
       gestureHandling: 'none',
-    });
+      backgroundColor: '#0b1220',
+    };
+
+    if (ASAP_GOOGLE_MAP_ID) {
+      mapOptions.mapId = ASAP_GOOGLE_MAP_ID;
+      mapOptions.colorScheme = google.maps.ColorScheme?.DARK || 'DARK';
+      mapOptions.renderingType = google.maps.RenderingType?.VECTOR;
+    } else {
+      mapOptions.styles = DARK_MAP_STYLE;
+    }
+
+    const map = new google.maps.Map(mapDivRef.current, mapOptions);
     mapRef.current = map;
 
     // User location marker (blue dot)
