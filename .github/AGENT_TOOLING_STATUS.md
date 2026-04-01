@@ -34,6 +34,9 @@
 - `npm run lint:fix`
 - `npm run format`
 - `npm run format:check`
+- `npm run preview:ota -- --message "Short summary"`
+- `npm run preview:web-deploy`
+- `npm run preview:hotload -- --message "Short summary"`
 
 ### Server (`server/`)
 - `npm run typecheck`

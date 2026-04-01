@@ -7,6 +7,18 @@ import SignInModal from './SignInModal';
 import FloatingSearchBar from './FloatingSearchBar';
 import SuggestionChips, { Chip } from './SuggestionChips';
 
+type MapMarker = {
+  lat: number;
+  lng: number;
+  label: string;
+  color?: string;
+};
+
+type ClientDashboardProps = {
+  onMarkersChange?: React.Dispatch<React.SetStateAction<MapMarker[]>>;
+  mapLocation?: { lat: number; lng: number } | null;
+};
+
 function Spinner() {
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
@@ -22,7 +34,7 @@ const DEFAULT_CHIPS: Chip[] = [
   { label: 'Quick Jobs', emoji: '⚡️', query: 'jobs' },
 ];
 
-export default function ClientDashboard() {
+export default function ClientDashboard({ onMarkersChange }: ClientDashboardProps) {
   const auth = useAuth();
   const [signInVisible, setSignInVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -37,16 +49,16 @@ export default function ClientDashboard() {
   const getDisplayName = () => {
     if (!auth.user) return 'guest';
     switch (auth.userType) {
-        case 'client':
-            return (auth.user as api.ClientUser).first_name;
-        case 'employee':
-            return (auth.user as api.EmployeeUser).name;
-        case 'business':
-            return (auth.user as api.BusinessProfile).business_name;
-        default:
-            return 'guest';
+      case 'client':
+        return (auth.user as api.ClientUser).first_name;
+      case 'employee':
+        return (auth.user as api.EmployeeUser).username;
+      case 'business':
+        return (auth.user as api.BusinessProfile).name;
+      default:
+        return 'guest';
     }
-  }
+  };
 
   const handleChipSelect = useCallback(async (chip: Chip) => {
     if (!auth.user) {
@@ -62,6 +74,7 @@ export default function ClientDashboard() {
       const location = await getLocation();
       if (!location) {
         setSearchError('Could not get your location.');
+        onMarkersChange?.([]);
         setIsLoading(false);
         return;
       }
@@ -70,12 +83,25 @@ export default function ClientDashboard() {
         const { prices, summary } = await api.getFuelPrices(location.latitude, location.longitude);
         setSearchResults(prices);
         setSearchSummary(summary ?? '');
+        onMarkersChange?.(
+          prices
+            .filter((item) => typeof item.stationLat === 'number' && typeof item.stationLng === 'number')
+            .slice(0, 8)
+            .map((item) => ({
+              lat: item.stationLat as number,
+              lng: item.stationLng as number,
+              label: `${item.stationName} · ${item.pricePerLitre.toFixed(1)}c/L`,
+              color: '#57f287',
+            }))
+        );
       } else {
         setSearchError(`'${chip.label}' feature is not yet implemented.`);
         setSearchResults([]);
+        onMarkersChange?.([]);
       }
     } catch (err) {
       console.error('Search failed', err);
+      onMarkersChange?.([]);
       setSearchError(err instanceof Error ? err.message : 'An unknown error occurred.');
     } finally {
       setIsLoading(false);

@@ -12,7 +12,10 @@
     "lint": "ESLINT_USE_FLAT_CONFIG=false eslint app components constants contexts hooks services --ext .ts,.tsx",
     "lint:fix": "ESLINT_USE_FLAT_CONFIG=false eslint app components constants contexts hooks services --ext .ts,.tsx --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "preview:ota": "npx eas-cli@latest update --branch preview --environment preview --non-interactive",
+    "preview:web-deploy": "gcloud builds submit --config cloudbuild.yaml --async .",
+    "preview:hotload": "bash ./scripts/hotload-preview.sh"
   },
   "dependencies": {
     "@expo-google-fonts/jost": "^0.4.2",

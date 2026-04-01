@@ -10,8 +10,11 @@ import {
 } from '@expo-google-fonts/jost';
 import { AuthProvider } from '../contexts/AuthContext';
 import { COLORS } from '../constants/theme';
+import useAutoAppUpdate from '../hooks/useAutoAppUpdate';
 
 export default function RootLayout() {
+  useAutoAppUpdate();
+
   const fontsLoaded = true; // TEMP: Disabled for harness timeout debug
   // const [fontsLoaded] = useFonts({
   //   Jost_400Regular,
