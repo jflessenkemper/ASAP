@@ -31,6 +31,16 @@ services:
         sync: false
       - key: GOOGLE_MAPS_API_KEY
         sync: false
+      - key: GEMINI_USE_VERTEX_AI
+        sync: false
+      - key: ANTHROPIC_USE_VERTEX_AI
+        sync: false
+      - key: VERTEX_PROJECT_ID
+        sync: false
+      - key: VERTEX_LOCATION
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: FUEL_API_KEY
