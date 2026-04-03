@@ -46,7 +46,7 @@ function BouncingArrow() {
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
   }, [bounceAnim]);
 
@@ -57,136 +57,124 @@ function BouncingArrow() {
   );
 }
 
-// ─── Component ───
-export default function OnboardingScreen() {
+export default function App() {
   const { width, height } = useWindowDimensions();
-  const { isLoading, user } = useAuth();
-  const [typingComplete, setTypingComplete] = useState(false);
-  const [showDiveIn, setShowDiveIn] = useState(DEBUG_SHOW_DIVE_IN);
+  const { user } = useAuth();
+  const [showScreen2, setShowScreen2] = useState(false);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(height)).current;
+  const [isAnimating, setIsAnimating] = useState(false);
 
-  const slideAnim = useRef(new Animated.Value(0)).current;
-
-  // This will slide the screen up to reveal the map
-  const slideUp = () => {
-    Animated.timing(slideAnim, {
-      toValue: -height,
-      duration: 1200,
-      easing: Easing.inOut(Easing.cubic),
+  const handleDiveIn = () => {
+    if (isAnimating) return;
+    setIsAnimating(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 500,
       useNativeDriver: true,
     }).start();
+
+    setTimeout(() => {
+      setShowScreen2(true);
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 800,
+        easing: Easing.out(Easing.exp),
+        useNativeDriver: true,
+      }).start(() => {
+        setIsAnimating(false);
+      });
+    }, 500);
   };
 
+  const handleGoBack = () => {
+    if (isAnimating) return;
+    setIsAnimating(true);
+    Animated.timing(slideAnim, {
+      toValue: height,
+      duration: 800,
+      easing: Easing.in(Easing.exp),
+      useNativeDriver: true,
+    }).start(() => {
+      setShowScreen2(false);
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 500,
+        useNativeDriver: true,
+      }).start(() => {
+        setIsAnimating(false);
+      });
+    });
+  };
+
+  // Skip animations and go straight to the app if logged in
   useEffect(() => {
-    if (Platform.OS === 'web' && !isMobileDevice()) {
-      setShowDiveIn(true);
+    if (user) {
+      setShowScreen2(true);
+      fadeAnim.setValue(1);
+      slideAnim.setValue(0);
     }
-  }, []);
+  }, [user, fadeAnim, slideAnim]);
 
-  if (isLoading) {
-    return (
-      <View style={styles.screen1}>
-        {/* Can show a loading spinner here if needed */}
-      </View>
-    );
-  }
+  const memoizedThreeBackground = useCallback(() => <ThreeBackground />, []);
 
-  // If user is logged in, skip onboarding
   if (user) {
     return <ClientDashboard />;
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* Screen 2: Map (rendered underneath) */}
-      <View style={[styles.screen2, { width, height }]}>
-        <ThreeBackground />
-        <Screen2Map />
-        <MapAvatar />
-      </View>
-
-      {/* Screen 1: Onboarding (slides up) */}
-      <Animated.View
-        style={[
-          styles.screen1,
-          {
-            width,
-            height,
-            position: 'absolute',
-            transform: [{ translateY: slideAnim }],
-          },
-        ]}
-      >
-        <ThreeBackground />
-        <View style={styles.screen1Content}>
-          <FlagHeading />
-
-          <View style={{ height: 120, justifyContent: 'center' }}>
-            {Platform.OS === 'web' && (
-              <DarkmorphismShowcase>
-                <TypewriterText
-                  text="Get it done, right now."
-                  speed={50}
-                  delay={500}
-                  style={{ ...FONTS.h1, color: COLORS.text, textAlign: 'center' }}
-                  onComplete={() => setTypingComplete(true)}
+      {!showScreen2 ? (
+        <View style={styles.screen1}>
+          {memoizedThreeBackground()}
+          <View style={styles.content}>
+            <View>
+              <FlagHeading />
+              <View style={styles.subtitleContainer}>
+                <TypewriterText text="Get any job done, anywhere, anytime." />
+              </View>
+            </View>
+            {(isMobileDevice() || DEBUG_SHOW_DIVE_IN) && (
+              <View style={styles.buttonContainer}>
+                <GlassmorphicButton
+                  width={width * 0.8}
+                  height={60}
+                  onPress={handleDiveIn}
+                  title="Dive In"
                 />
-              </DarkmorphismShowcase>
-            )}
-            {Platform.OS !== 'web' && (
-              <TypewriterText
-                text="Get anything done, right now."
-                speed={50}
-                delay={500}
-                style={{ ...FONTS.h1, color: COLORS.text, textAlign: 'center' }}
-                onComplete={() => setTypingComplete(true)}
-              />
-            )}
-          </View>
-
-          <View style={styles.subtitleContainer}>
-            {typingComplete && (
-              <TypewriterText
-                text="Australia's most-loved platform for local services"
-                speed={30}
-                delay={0}
-                style={{
-                  ...FONTS.body3,
-                  color: COLORS.textSecondary,
-                  textAlign: 'center',
-                }}
-              />
+              </View>
             )}
           </View>
         </View>
-
-        {showDiveIn && typingComplete && (
-          <View style={styles.buttonContainer}>
-            <GlassmorphicButton title="Dive In" onPress={slideUp} />
-            <View style={{ height: 16 }} />
-            <BouncingArrow />
-          </View>
-        )}
-      </Animated.View>
+      ) : (
+        <Animated.View
+          style={[
+            styles.screen2,
+            {
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
+        >
+          <Screen2Map onGoBack={handleGoBack} />
+        </Animated.View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  topPanelOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    zIndex: 100,
-    backgroundColor: '#3a3a3a',
+  container: {
+    flex: 1,
+    backgroundColor: '#000',
   },
   screen1: {
-    backgroundColor: COLORS.background,
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  screen1Content: {
+  content: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -197,7 +185,7 @@ const styles = StyleSheet.create({
   },
   buttonContainer: {
     position: 'absolute',
-    bottom: 16,.
+    bottom: 16,
     alignSelf: 'center',
   },
   screen2: {
