@@ -14,6 +14,7 @@
 - eslint-plugin-import
 - eslint-config-prettier
 - prettier
+- semgrep (via npx)
 
 ### Server
 - eslint
@@ -25,6 +26,7 @@
 - eslint-config-prettier
 - prettier
 - @stoplight/spectral-cli
+- semgrep (via npx)
 
 ## Commands agents can run immediately
 
@@ -34,6 +36,10 @@
 - `npm run lint:fix`
 - `npm run format`
 - `npm run format:check`
+- `npm run quality:app`
+- `npm run quality:server`
+- `npm run quality:all`
+- `npm run security:semgrep`
 - `npm run preview:ota -- --message "Short summary"`
 - `npm run preview:web-deploy`
 - `npm run preview:hotload -- --message "Short summary"`
@@ -47,7 +53,12 @@
 - `npm run test:coverage`
 - `npm run lint:api`
 - `npm run security:audit`
+- `npm run security:semgrep`
 - `npm run quality`
+
+## CI free-tooling added
+- `.github/workflows/agent-tooling-free.yml`
+- PR gates: app quality, server quality, semgrep SAST, gitleaks secret scanning
 
 ## Not auto-installable in this Linux runtime
 - Xcode / iOS simulators

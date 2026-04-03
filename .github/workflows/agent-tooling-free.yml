@@ -1,0 +1,49 @@
+name: Agent Tooling Free Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint-typecheck-test:
+    name: Lint, Typecheck, Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install app deps
+        run: npm ci
+
+      - name: App quality
+        run: npm run quality:app
+
+      - name: Install server deps
+        run: cd server && npm ci
+
+      - name: Server quality
+        run: cd server && npm run quality
+
+  semgrep:
+    name: Semgrep (Free SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        run: npx --yes @semgrep/cli semgrep --config=auto --error --exclude node_modules --exclude server/node_modules .
+
+  secrets:
+    name: Gitleaks (Free Secret Scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -13,6 +13,10 @@
     "lint:fix": "ESLINT_USE_FLAT_CONFIG=false eslint app components constants contexts hooks services --ext .ts,.tsx --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "quality:app": "npm run lint && npm run typecheck",
+    "quality:server": "cd server && npm run quality",
+    "quality:all": "npm run quality:app && npm run quality:server",
+    "security:semgrep": "npx --yes @semgrep/cli semgrep --config=auto --error --exclude node_modules --exclude server/node_modules .",
     "preview:ota": "npx eas-cli@latest update --branch preview --environment preview --non-interactive",
     "preview:web-deploy": "gcloud builds submit --config cloudbuild.yaml --async .",
     "preview:hotload": "bash ./scripts/hotload-preview.sh"
