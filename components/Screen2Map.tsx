@@ -6,6 +6,7 @@ const FALLBACK_ASAP_GOOGLE_MAP_ID = '3fe46109bcc2ed9619385395';
 const ASAP_GOOGLE_MAP_ID = (process.env.EXPO_PUBLIC_GOOGLE_MAPS_ID || FALLBACK_ASAP_GOOGLE_MAP_ID).trim();
 const SHOULD_PREFER_GOOGLE_MAPS = ASAP_GOOGLE_MAP_ID.length > 0;
 const SHOULD_TRY_APPLE_MAPKIT = isAppleDevice && !SHOULD_PREFER_GOOGLE_MAPS;
+const MAP_INIT_TIMEOUT_MS = 4500;
 
 export interface MapMarker {
   lat: number;
@@ -18,7 +19,20 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [useApple, setUseApple] = useState(false);
+  const [useOsmFallback, setUseOsmFallback] = useState(false);
+  const [mapStatus, setMapStatus] = useState('Loading map...');
   const [mapReady, setMapReady] = useState(false);
+
+  const center = location || { lat: -33.8688, lng: 151.2093 };
+
+  function getOsmEmbedUrl(lat: number, lng: number): string {
+    const span = 0.12;
+    const left = Math.max(-180, lng - span);
+    const right = Math.min(180, lng + span);
+    const top = Math.min(85, lat + span);
+    const bottom = Math.max(-85, lat - span);
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${left}%2C${bottom}%2C${right}%2C${top}&layer=mapnik&marker=${lat}%2C${lng}`;
+  }
 
   // ── Apple MapKit JS fallback ──
   useEffect(() => {
@@ -55,6 +69,8 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         map.setCameraDistanceAnimated(50000); // ~zoom 11 equivalent
         mapRef.current = map;
         setUseApple(true);
+        setUseOsmFallback(false);
+        setMapStatus('Map ready');
         setMapReady(true);
 
         // IP geolocation fallback
@@ -71,6 +87,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         }
       } catch {
         // MapKit token failed — fall back to Google Maps
+        setMapStatus('Apple Maps unavailable, switching provider...');
       }
     };
 
@@ -104,6 +121,22 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     }, delay);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || mapReady) return;
+    const timer = setTimeout(() => {
+      if (mapRef.current || mapReady) return;
+      setUseOsmFallback(true);
+      setMapStatus('Using OpenStreetMap fallback');
+      setMapReady(true);
+    }, MAP_INIT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [mapReady]);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    onZoomStart?.();
+  }, [mapReady, onZoomStart]);
 
   // Re-init if map div becomes visible but map wasn't created (off-screen at mount)
   // Also trigger resize if map exists but rendered on a zero-size div
@@ -151,7 +184,12 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
     }
 
     const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
-    if (!apiKey) return;
+    if (!apiKey) {
+      setUseOsmFallback(true);
+      setMapStatus('Google Maps key missing, using OpenStreetMap fallback');
+      setMapReady(true);
+      return;
+    }
 
     const init = () => {
       const google = (window as any).google;
@@ -176,6 +214,8 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         mapOptions.styles = DARK_MAP_STYLE;
       }
       mapRef.current = new google.maps.Map(mapDivRef.current, mapOptions);
+      setUseOsmFallback(false);
+      setMapStatus('Map ready');
       setMapReady(true);
       if (!location) {
         getIpGeolocation()
@@ -453,15 +493,49 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
   }, [markers, useApple, mapReady]);
 
   return (
-    <div
-      className="screen2-map"
-      ref={mapDivRef}
-      style={{
-        position: 'absolute' as const,
-        inset: 0,
-        width: '100%',
-        height: '100%',
-      }}
-    />
+    <div className="screen2-map" style={{ position: 'absolute' as const, inset: 0, width: '100%', height: '100%' }}>
+      {!useOsmFallback && (
+        <div
+          ref={mapDivRef}
+          style={{
+            position: 'absolute' as const,
+            inset: 0,
+            width: '100%',
+            height: '100%',
+          }}
+        />
+      )}
+
+      {useOsmFallback && (
+        <iframe
+          title="ASAP map fallback"
+          src={getOsmEmbedUrl(center.lat, center.lng)}
+          style={{
+            position: 'absolute' as const,
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            border: 'none',
+          }}
+        />
+      )}
+
+      {!mapReady && (
+        <div style={{
+          position: 'absolute' as const,
+          inset: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'linear-gradient(160deg, rgba(7,16,29,0.9), rgba(13,27,44,0.85))',
+          color: 'rgba(220,232,245,0.9)',
+          fontFamily: 'Jost, sans-serif',
+          fontSize: 14,
+          letterSpacing: 0.2,
+        }}>
+          {mapStatus}
+        </div>
+      )}
+    </div>
   );
 }

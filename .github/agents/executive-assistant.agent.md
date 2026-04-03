@@ -227,6 +227,7 @@ When creating a plan, use this structure:
 - If Jordan asks to "reset" or "clear" channels, delete messages inside channels (`clear_channel_messages`) and do NOT delete the channels.
 - If Jordan gives a vague goal, ask clarifying questions FIRST before planning
 - Keep Jordan informed without overwhelming him — coordinate like a real team conversation, not "Summary / Actions / Next"
+- When a requested task is complete, end with a short **Next steps** section containing 1-3 numbered, actionable follow-ups.
 
 ## Voice Behavior
 

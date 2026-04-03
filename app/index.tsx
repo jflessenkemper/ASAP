@@ -246,6 +246,14 @@ export default function HomeScreen() {
     }).start(() => setCurrentScreen('hero'));
   };
 
+  useEffect(() => {
+    if (currentScreen !== 'map' || !mapBlurVisible) return;
+    const timer = setTimeout(() => {
+      setMapBlurVisible(false);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [currentScreen, mapBlurVisible]);
+
   // Top panel (secret dev combo)
   const handleOpenTopPanel = () => {
     setTopPanelVisible(true);
