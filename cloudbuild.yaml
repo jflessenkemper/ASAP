@@ -18,7 +18,7 @@ steps:
       - '--build-arg'
       - 'EXPO_PUBLIC_GOOGLE_MAPS_ID=${_GOOGLE_MAPS_ID}'
       - '-t'
-      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$BUILD_ID'
       - '-t'
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:latest'
       - '.'
@@ -38,7 +38,7 @@ steps:
       - 'deploy'
       - '${_SERVICE_NAME}'
       - '--image'
-      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$BUILD_ID'
       - '--region'
       - '${_REGION}'
       - '--platform'
@@ -60,7 +60,7 @@ steps:
         if [ -n "$$SERVICE_URL" ]; then
           curl -s -X POST "$$SERVICE_URL/api/webhooks/build-complete" \
             -H "Content-Type: application/json" \
-            -d "{\"commitSha\": \"$COMMIT_SHA\"}" || true
+            -d "{\"commitSha\": \"$BUILD_ID\"}" || true
         fi
 
 images:
