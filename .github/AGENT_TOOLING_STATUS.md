@@ -66,3 +66,15 @@
 - Burp Suite GUI
 
 These require local workstation installs, but agents can still reference them in recommendations.
+
+## Core Subsystems Status
+
+- **Voice Channel**: PRODUCTION READY
+  - **Last Check**: Deterministic voice test via ASAPTester successful.
+  - **Components**: Deepgram (STT), ElevenLabs (TTS), Discord connection.
+  - **Notes**: System is responsive and basic logic is confirmed working.
+
+## Agent Tool Status (runtime)
+
+- `gcp_run_describe`: **DEGRADED** - Does not return env vars or image details.
+- `read_logs`: **OFFLINE** - Failing with a credentials error. Use `gcp_logs_query` as a workaround.

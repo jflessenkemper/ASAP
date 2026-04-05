@@ -41,6 +41,7 @@ scripts/gcp-setup.sh
 # Agent memory (runtime data)
 data/memory/
 .agent-memory/
+.agent-memory-repo/
 
 # typescript
 *.tsbuildinfo
