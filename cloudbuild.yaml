@@ -47,7 +47,7 @@ steps:
       - '--min-instances=1'
       - '--memory=1Gi'
       - '--cpu=1'
-      - '--update-env-vars=DISCORD_BOT_ENABLED=false'
+      - '--update-env-vars=DISCORD_BOT_ENABLED=false,DAILY_LIMIT_GEMINI_LLM_TOKENS=8000000,DAILY_LIMIT_GEMINI_CALLS=2000,DAILY_BUDGET_USD=250'
 
   # Trigger screenshot capture after deploy (wait for service to stabilize)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -68,3 +68,4 @@ images:
 
 options:
   logging: CLOUD_LOGGING_ONLY
+  timeout: 600s

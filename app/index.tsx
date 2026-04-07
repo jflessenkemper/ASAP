@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { COLORS } from '../constants/theme';
 import { isMobileDevice } from '../utils/helpers';
 
-const TOP_PANEL_SEQUENCE = ['TL', 'BL', 'BR', 'TR'] as const;
+
 
 // Debug flag — set to true to show Dive In button on desktop
 const DEBUG_SHOW_DIVE_IN = false;

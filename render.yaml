@@ -43,6 +43,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: DAILY_LIMIT_GEMINI_LLM_TOKENS
+        value: "8000000"
+      - key: DAILY_LIMIT_GEMINI_CALLS
+        value: "2000"
+      - key: DAILY_BUDGET_USD
+        value: "250"
       - key: FUEL_API_KEY
         sync: false
       - key: FUEL_CONSUMPTION_L_PER_100KM

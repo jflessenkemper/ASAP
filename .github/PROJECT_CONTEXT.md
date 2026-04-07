@@ -125,14 +125,14 @@ server/
 | `GEMINI_API_KEY` | Google Gemini (TTS/STT fallback) |
 | `ELEVENLABS_API_KEY` | ElevenLabs (primary TTS) |
 | `DEEPGRAM_API_KEY` | Deepgram (real-time STT) |
-| `DAILY_BUDGET_USD` | Daily dollar spending limit (default: $2.00) |
+| `DAILY_BUDGET_USD` | Daily dollar spending limit (default: $250.00) |
 | `FRONTEND_URL` | Production app URL |
 
 ## Cost Controls
 
-- **Daily budget**: $2.00 USD default (`DAILY_BUDGET_USD`). ALL agents stop when exceeded.
-- **Token limit**: 2M tokens/day default (`DAILY_LIMIT_CLAUDE_TOKENS`).
+- **Daily budget**: $250.00 USD default (`DAILY_BUDGET_USD`). ALL agents stop when exceeded.
+- **Token limit**: 8M tokens/day default (`DAILY_LIMIT_GEMINI_LLM_TOKENS`, legacy: `DAILY_LIMIT_CLAUDE_TOKENS`).
 - **Budget awareness**: Every agent sees remaining budget in their system prompt.
 - **Low-budget mode**: When <$0.50 remaining, agents get an explicit efficiency warning.
 - **Tool subsets**: Review agents get a restricted read/diagnostic toolset. Mutating repo and mutating GCP tools are limited to full-tool agents (Ace/Riley/Jude).
-- **Concurrency**: Max 3 simultaneous Claude requests with 3-second staggering.
+- **Concurrency**: Gemini scheduler defaults to max 5 concurrent requests with pacing/lanes to reduce 429 bursts.

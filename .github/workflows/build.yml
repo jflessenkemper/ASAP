@@ -9,6 +9,10 @@ on:
         description: 'Run native iOS & Android builds'
         type: boolean
         default: true
+      run_visual_regression:
+        description: 'Run visual regression check'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,6 +44,9 @@ jobs:
 
       - name: Run server tests
         run: cd server && npm test
+
+      - name: Run SAST scan (Semgrep)
+        run: cd server && npm run security:semgrep
 
   # ── Send an OTA update for JS-only changes (instant, no rebuild) ──
   update:
@@ -97,3 +104,24 @@ jobs:
         run: eas init --id 87d29828-8d08-49d5-8cf5-7b9279e038cc --non-interactive
 
       - run: eas build --platform ${{ matrix.platform }} --profile preview --non-interactive
+
+  visual-regression:
+    name: Visual Regression
+    needs: quality
+    if: github.event_name == 'workflow_dispatch' && inputs.run_visual_regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: cd server && npm ci
+
+      - name: Run visual regression check
+        run: cd server && npm run visual:check
+        env:
+          VISUAL_URLS: ${{ secrets.VISUAL_URLS }}
+          FRONTEND_URL: ${{ secrets.FRONTEND_URL }}

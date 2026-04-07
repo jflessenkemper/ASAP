@@ -19,7 +19,10 @@
     "security:semgrep": "npx --yes @semgrep/cli semgrep --config=auto --error --exclude node_modules --exclude server/node_modules .",
     "preview:ota": "npx eas-cli@latest update --branch preview --environment preview --non-interactive",
     "preview:web-deploy": "gcloud builds submit --config cloudbuild.yaml --async .",
-    "preview:hotload": "bash ./scripts/hotload-preview.sh"
+    "preview:hotload": "bash ./scripts/hotload-preview.sh",
+    "tooling:audit:gcp": "gcloud builds submit --config cloudbuild.tooling.yaml .",
+    "tooling:audit:gcp:async": "gcloud builds submit --config cloudbuild.tooling.yaml --async .",
+    "discord:smoke:fast": "bash ./scripts/discord-smoke-fast.sh"
   },
   "dependencies": {
     "@expo-google-fonts/jost": "^0.4.2",
@@ -53,10 +56,12 @@
     "three": "^0.183.2"
   },
   "devDependencies": {
+    "@axe-core/cli": "^4.11.1",
     "@types/react": "~19.2.2",
     "@types/three": "^0.183.1",
     "@typescript-eslint/eslint-plugin": "^8.57.2",
     "@typescript-eslint/parser": "^8.57.2",
+    "alex": "^11.0.1",
     "eslint": "^9.39.4",
     "eslint-config-expo": "^55.0.0",
     "eslint-config-prettier": "^10.1.8",
@@ -65,8 +70,11 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-native": "^5.0.0",
     "eslint-plugin-security": "^4.0.0",
+    "lighthouse": "^13.0.3",
+    "pa11y-ci": "^4.1.0",
     "prettier": "^3.8.1",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "write-good": "^1.0.8"
   },
   "private": true
 }
