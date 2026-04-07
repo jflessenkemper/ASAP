@@ -1,4 +1,5 @@
 // Shared constants and helpers used across multiple components
+// Added a comment for smoke test
 
 export const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
 
