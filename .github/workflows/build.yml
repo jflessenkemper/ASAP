@@ -122,6 +122,3 @@ jobs:
 
       - name: Run visual regression check
         run: cd server && npm run visual:check
-        env:
-          VISUAL_URLS: ${{ secrets.VISUAL_URLS }}
-          FRONTEND_URL: ${{ secrets.FRONTEND_URL }}

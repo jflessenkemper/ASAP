@@ -49,3 +49,7 @@ data/memory/
 # generated native folders
 /ios
 /android
+
+# temporary Discord diagnostics and smoke artifacts
+tmp_*.js
+server/smoke-reports/

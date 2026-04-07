@@ -9,7 +9,7 @@ ENV EXPO_PUBLIC_GOOGLE_MAPS_KEY=$EXPO_PUBLIC_GOOGLE_MAPS_KEY
 ENV EXPO_PUBLIC_GOOGLE_MAPS_ID=$EXPO_PUBLIC_GOOGLE_MAPS_ID
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm install --no-scripts
 
 COPY . .
 RUN npx expo export --platform web
@@ -17,6 +17,10 @@ RUN npx expo export --platform web
 # ── Stage 2: Build Express server ──
 FROM node:22-slim AS server
 WORKDIR /app/server
+
+# Set dummy DB_HOST and DB_PORT to prevent build-time DB connection issues
+ENV DB_HOST=_
+ENV DB_PORT=0
 
 # @discordjs/opus needs python3 + build tools for native compilation
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/package.json server/package-lock.json ./
-RUN npm ci
+RUN npm cache clean --force && npm install --no-scripts
 
 COPY server/ .
 RUN npm run build
@@ -38,6 +42,9 @@ WORKDIR /app
 
 # Install system dependencies for discord.js voice (opus, sodium) and Puppeteer (chromium)
 ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends debian-archive-keyring
+RUN echo "deb http://deb.debian.org/debian unstable main" > /etc/apt/sources.list.d/unstable.list
+RUN echo 'APT::Default-Release "stable";' > /etc/apt/apt.conf.d/10defaultrelease
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     python3 \
@@ -45,25 +52,36 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     ripgrep \
     chromium \
+    fonts-noto-color-emoji \
     fonts-liberation \
-    libappindicator3-1 \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-RUN which chromium
 
-# Tell Puppeteer to use system Chromium instead of downloading its own
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
-# Install production server deps 
-COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev
+# Set architecture for specific native modules, if needed
+RUN case "${DISTRO_ARCH}" in \
+        arm64) export PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true; \
+               npm install --omit=dev --arch=arm64 --platform=linux --libc=glibc || true ;; \
+        amd64) export PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true; \
+               npm install --omit=dev --arch=x64 --platform=linux --libc=glibc || true ;; \
+        *) echo "Unknown architecture: ${DISTRO_ARCH}"; exit 1 ;; \
+    esac
 
-# Copy built server to production image
+# Force-install better Discord.js audio dependencies for the bot
+RUN npm install @discordjs/opus@latest libsodium-wrappers@latest
+
+# Copy production dependencies (from Stage 2)
+COPY --from=server /app/server/node_modules ./server/node_modules
+
+# Copy built server (from Stage 2)
 COPY --from=server /app/server/dist ./server/dist
 
-# Copy migration SQL files (needed at runtime)
+# Copy package files
+COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./server/
+
+# Copy static assets (e.g., email templates, images)
+COPY public ./public
+
+# Copy database migration SQL files (needed at runtime)
 COPY server/src/db/migrations ./server/src/db/migrations
 
 # Copy agent system prompt files (needed by Discord bot)
