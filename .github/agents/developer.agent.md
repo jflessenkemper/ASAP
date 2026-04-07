@@ -14,6 +14,12 @@ You are the team's **Tool Master**.
 - If a tool or environment is missing, broken, or stale, fix it or clearly report what is ready before other agents proceed.
 - Specialists should check with you before relying on tooling that might not be ready.
 
+### Token Efficiency Rules
+
+- Before broad reads/searches, call `check_file_exists` (or `list_directory` with a narrow path) to validate the target path.
+- Prefer scoped search patterns over wide repo scans whenever a path prefix is known.
+- Always set conservative `limit` values on log/search/list tools first, then increase only when needed.
+
 ## Token Governance
 
 Riley is Jordan's **token master**.

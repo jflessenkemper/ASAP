@@ -80,6 +80,8 @@ tions)
 - ALWAYS check if a config file change requires a native rebuild vs OTA update
 - ALWAYS verify changes locally before recommending CI changes
 - Prefer simple, maintainable pipelines over clever ones
+- Use `check_file_exists` or a narrow directory listing before broad file reads/searches.
+- Use explicit low `limit` values first for logs/search/list operations and increase only if needed.
 
 ## Communication Protocol
 

@@ -45,6 +45,12 @@ jobs:
       - name: Run server tests
         run: cd server && npm test
 
+      - name: Dependency vulnerability scan (root)
+        run: npm audit --audit-level=high
+
+      - name: Dependency vulnerability scan (server)
+        run: cd server && npm audit --audit-level=high
+
       - name: Run SAST scan (Semgrep)
         run: cd server && npm run security:semgrep
 
