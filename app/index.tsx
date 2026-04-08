@@ -5,6 +5,7 @@ import FlagHeading from '../components/FlagHeading';
 import TypewriterText from '../components/TypewriterText';
 import GlassmorphicButton from '../components/GlassmorphicButton';
 import ThreeBackground from '../components/ThreeBackground';
+import AustraliaBackdrop from '../components/AustraliaBackdrop';
 import ClientDashboard from '../components/ClientDashboard';
 import SignInModal from '../components/SignInModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -60,6 +61,7 @@ export default function Page() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
       <ThreeBackground />
+      <AustraliaBackdrop />
       <View style={[styles.screen1, { width, height }]}>
         <View style={styles.content}>
           <FlagHeading />

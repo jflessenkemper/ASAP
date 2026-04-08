@@ -5,6 +5,7 @@ substitutions:
   _REGION: australia-southeast1
   _SERVICE_NAME: asap
   _REPO_NAME: asap
+  _BUILD_WEBHOOK_SECRET: ''
   _GOOGLE_MAPS_KEY: AIzaSyD_53av1UKj7KF1WunJp2vxf-2yr-mMAkQ
   _GOOGLE_MAPS_ID: 3fe46109bcc2ed9619385395
 
@@ -58,8 +59,12 @@ steps:
         sleep 30
         SERVICE_URL=$(gcloud run services describe ${_SERVICE_NAME} --region=${_REGION} --format='value(status.url)' 2>/dev/null || echo '')
         if [ -n "$$SERVICE_URL" ]; then
+          HDRS=(-H "Content-Type: application/json")
+          if [ -n "${_BUILD_WEBHOOK_SECRET}" ]; then
+            HDRS+=( -H "x-webhook-secret: ${_BUILD_WEBHOOK_SECRET}" )
+          fi
           curl -s -X POST "$$SERVICE_URL/api/webhooks/build-complete" \
-            -H "Content-Type: application/json" \
+            "${HDRS[@]}" \
             -d "{\"commitSha\": \"$BUILD_ID\"}" || true
         fi
 

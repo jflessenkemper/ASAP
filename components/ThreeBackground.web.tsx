@@ -13,12 +13,10 @@ const VERTEX_SHADER = `
   uniform int uRippleCount;
   varying float vElevation;
 
-  // ... (rest of shader code is unchanged) ...
-
   void main() {
     vec3 pos = position;
-    float n1 = snoise(vec2(pos.x * 0.35, pos.y * 0.35 + uTime * 0.12));
-    float n2 = snoise(vec2(pos.x * 0.8 + 3.0, pos.y * 0.8 - uTime * 0.08));
+    float n1 = sin(pos.x * 0.45 + uTime * 0.9) * cos(pos.y * 0.35 + uTime * 0.55);
+    float n2 = sin((pos.x + pos.y) * 0.22 - uTime * 0.8);
     float elevation = n1 * 0.35 + n2 * 0.12;
 
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
@@ -41,7 +39,15 @@ const VERTEX_SHADER = `
 `;
 
 const FRAGMENT_SHADER = `
-  // ... (fragment shader is unchanged) ...
+  uniform vec3 uColor1;
+  uniform vec3 uColor2;
+  varying float vElevation;
+
+  void main() {
+    float mixVal = clamp(vElevation * 0.9 + 0.5, 0.0, 1.0);
+    vec3 color = mix(uColor2, uColor1, mixVal);
+    gl_FragColor = vec4(color, 0.48);
+  }
 `;
 
 type RenderPayload = {
@@ -93,6 +99,7 @@ export default function ThreeBackground() {
         fragmentShader: FRAGMENT_SHADER,
         uniforms,
         wireframe: true,
+        transparent: true,
       });
 
       const mesh = new THREE.Mesh(geometry, material);
