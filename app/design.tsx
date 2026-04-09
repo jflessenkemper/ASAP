@@ -1,7 +1,14 @@
 
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Switch } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Switch, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FontAwesome5 } from '@expo/vector-icons';
+
+const GlassmorphicCard = ({ children }) => (
+  <View style={styles.glassmorphicCard}>
+    {children}
+  </View>
+);
 
 const DesignSpecScreen = () => {
   const [isEnabled, setIsEnabled] = React.useState(false);
@@ -9,216 +16,211 @@ const DesignSpecScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView style={styles.container}>
-        <View style={styles.section}>
-          <Text style={styles.h1}>Design System</Text>
-          <Text style={styles.p}>A showcase of UI components styled with dark glassmorphism.</Text>
-        </View>
+      <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+        <Text style={styles.h1}>ASAP Design System</Text>
+        <Text style={styles.p}>A live showcase of our UI components, styled with a dark glassmorphism theme.</Text>
 
-        {/* Headings */}
-        <View style={styles.section}>
-          <Text style={styles.h2}>Typography</Text>
+        <Text style={styles.h2}>Typography</Text>
+        <GlassmorphicCard>
           <Text style={styles.h1}>Heading 1</Text>
           <Text style={styles.h2}>Heading 2</Text>
           <Text style={styles.h3}>Heading 3</Text>
           <Text style={styles.h4}>Heading 4</Text>
           <Text style={styles.h5}>Heading 5</Text>
           <Text style={styles.h6}>Heading 6</Text>
-          <Text style={styles.p}>This is a paragraph. It contains standard body text to see how it renders. The quick brown fox jumps over the lazy dog.</Text>
-        </View>
+          <Text style={styles.p}>This is a paragraph of body text. It's the standard font size and weight for descriptions and content.</Text>
+        </GlassmorphicCard>
 
-        {/* Buttons */}
-        <View style={styles.section}>
-          <Text style={styles.h2}>Buttons</Text>
+        <Text style={styles.h2}>Buttons</Text>
+        <GlassmorphicCard>
           <Pressable style={[styles.button, styles.buttonPrimary]}>
-            <Text style={styles.buttonText}>Primary Button</Text>
+            <Text style={[styles.buttonText, styles.buttonPrimaryText]}>Primary Button</Text>
           </Pressable>
           <Pressable style={[styles.button, styles.buttonSecondary]}>
-            <Text style={styles.buttonText}>Secondary Button</Text>
+            <Text style={[styles.buttonText, styles.buttonSecondaryText]}>Secondary Button</Text>
           </Pressable>
-          <Pressable style={[styles.button, styles.buttonDisabled]} disabled>
-            <Text style={styles.buttonText}>Disabled Button</Text>
-          </Pressable>
-        </View>
-
-        {/* Inputs & Forms */}
-        <View style={styles.section}>
-          <Text style={styles.h2}>Forms & Inputs</Text>
+        </GlassmorphicCard>
+        
+        <Text style={styles.h2}>Forms</Text>
+        <GlassmorphicCard>
           <TextInput
-            style={styles.input}
-            placeholder="Text Input"
-            placeholderTextColor="#999"
+            style={styles.textInput}
+            placeholder="Text input placeholder"
+            placeholderTextColor="#8A929B"
           />
           <TextInput
-            style={styles.input}
-            placeholder="Password Input"
-            placeholderTextColor="#999"
-            secureTextEntry
+            style={[styles.textInput, styles.textArea]}
+            placeholder="Text area placeholder"
+            placeholderTextColor="#8A929B"
+            multiline
+            numberOfLines={4}
           />
           <View style={styles.switchContainer}>
             <Text style={styles.p}>Toggle Switch</Text>
             <Switch
-              trackColor={{ false: "#767577", true: "#81b0ff" }}
-              thumbColor={isEnabled ? "#f5dd4b" : "#f4f3f4"}
+              trackColor={{ false: '#767577', true: '#81b0ff' }}
+              thumbColor={isEnabled ? '#f5dd4b' : '#f4f3f4'}
               ios_backgroundColor="#3e3e3e"
               onValueChange={toggleSwitch}
               value={isEnabled}
             />
           </View>
-        </View>
+        </GlassmorphicCard>
 
-        {/* Card */}
-        <View style={styles.section}>
-          <Text style={styles.h2}>Card</Text>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Card Title</Text>
-            <Text style={styles.p}>This is the content of the card. It's a glassmorphic container for showcasing information.</Text>
-          </View>
-        </View>
+        <Text style={styles.h2}>Lists</Text>
+        <GlassmorphicCard>
+            <Text style={styles.listItem}>• List item one</Text>
+            <Text style={styles.listItem}>• List item two</Text>
+            <Text style={styles.listItem}>• List item three</Text>
+        </GlassmorphicCard>
 
-        {/* Alert */}
-        <View style={styles.section}>
-          <Text style={styles.h2}>Alert</Text>
-          <View style={styles.alert}>
-            <Text style={styles.p}>This is an alert message!</Text>
-          </View>
-        </View>
-
-        {/* Badge */}
-        <View style={styles.section}>
-            <Text style={styles.h2}>Badges</Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={[styles.badge, styles.badgePrimary]}><Text style={styles.badgeText}>Primary</Text></View>
-                <View style={[styles.badge, styles.badgeSuccess]}><Text style={styles.badgeText}>Success</Text></View>
-                <View style={[styles.badge, styles.badgeWarning]}><Text style={styles.badgeText}>Warning</Text></View>
+        <Text style={styles.h2}>Icons</Text>
+        <GlassmorphicCard>
+            <View style={styles.iconContainer}>
+                <FontAwesome5 name="home" size={24} color="#E6EDF3" />
+                <FontAwesome5 name="user" size={24} color="#E6EDF3" />
+                <FontAwesome5 name="cog" size={24} color="#E6EDF3" />
+                <FontAwesome5 name="check-circle" size={24} color="#3FB950" />
+                <FontAwesome5 name="exclamation-triangle" size={24} color="#F85149" />
             </View>
-        </View>
+        </GlassmorphicCard>
+
+        <Text style={styles.h2}>Images</Text>
+        <GlassmorphicCard>
+            <Image 
+                source={{ uri: 'https://picsum.photos/seed/asap/400/200' }}
+                style={styles.image}
+            />
+        </GlassmorphicCard>
         
-        {/* Progress Bar */}
-        <View style={styles.section}>
-            <Text style={styles.h2}>Progress Bar</Text>
-            <View style={styles.progressBarContainer}>
-                <View style={styles.progressBarFill}></View>
-            </View>
-        </View>
-
       </ScrollView>
     </SafeAreaView>
   );
 };
 
-const glassmorphism = {
-  backgroundColor: 'rgba(255, 255, 255, 0.1)',
-  borderRadius: 12,
-  borderWidth: 1,
-  borderColor: 'rgba(255, 255, 255, 0.2)',
-};
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#0D1117',
   },
   container: {
     flex: 1,
+  },
+  contentContainer: {
     padding: 20,
-    backgroundColor: '#1a1a1a',
   },
-  section: {
-    marginBottom: 30,
+  glassmorphicCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
-  h1: { fontSize: 32, fontWeight: 'bold', color: '#fff', marginBottom: 10 },
-  h2: { fontSize: 24, fontWeight: 'bold', color: '#ddd', marginBottom: 10, marginTop: 10, borderBottomColor: '#444', borderBottomWidth: 1, paddingBottom: 5 },
-  h3: { fontSize: 20, fontWeight: 'bold', color: '#ccc', marginBottom: 8 },
-  h4: { fontSize: 18, fontWeight: 'bold', color: '#bbb', marginBottom: 6 },
-  h5: { fontSize: 16, fontWeight: 'bold', color: '#aaa', marginBottom: 4 },
-  h6: { fontSize: 14, fontWeight: 'bold', color: '#999', marginBottom: 2 },
-  p: { fontSize: 16, color: '#ccc', lineHeight: 24 },
+  h1: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    marginBottom: 10,
+    color: '#E6EDF3',
+  },
+  h2: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 10,
+    marginTop: 20,
+    color: '#E6EDF3',
+  },
+  h3: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 8,
+    color: '#E6EDF3',
+  },
+    h4: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 8,
+    color: '#E6EDF3',
+  },
+  h5: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 6,
+    color: '#E6EDF3',
+  },
+  h6: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 6,
+    color: '#E6EDF3',
+  },
+  p: {
+    fontSize: 16,
+    lineHeight: 24,
+    marginBottom: 10,
+    color: '#C9D1D9',
+  },
   button: {
-    ...glassmorphism,
     paddingVertical: 12,
-    paddingHorizontal: 25,
-    marginVertical: 5,
+    paddingHorizontal: 24,
+    borderRadius: 25,
     alignItems: 'center',
-  },
-  buttonPrimary: {
-    backgroundColor: 'rgba(0, 122, 255, 0.3)',
-    borderColor: 'rgba(0, 122, 255, 0.5)',
-  },
-  buttonSecondary: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-  },
-  buttonDisabled: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    justifyContent: 'center',
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   buttonText: {
-    color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
   },
-  input: {
-    ...glassmorphism,
-    height: 50,
-    paddingHorizontal: 15,
-    marginVertical: 5,
-    color: '#fff',
+  buttonPrimary: {
+    backgroundColor: 'rgba(45, 128, 255, 0.5)',
+  },
+  buttonPrimaryText: {
+    color: '#FFFFFF',
+  },
+    buttonSecondary: {
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  buttonSecondaryText: {
+    color: '#E6EDF3',
+  },
+  textInput: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginTop: 10,
+    color: '#E6EDF3',
+  },
+  textArea: {
+      height: 100,
+      textAlignVertical: 'top',
   },
   switchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 10,
-    ...glassmorphism,
-    padding: 15,
   },
-  card: {
-    ...glassmorphism,
-    padding: 20,
+  listItem: {
+    marginBottom: 8,
+    paddingLeft: 10,
+    color: '#C9D1D9',
   },
-  cardTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 10,
+  iconContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
   },
-  alert: {
-    ...glassmorphism,
-    padding: 15,
-    backgroundColor: 'rgba(255, 59, 48, 0.2)',
-    borderColor: 'rgba(255, 59, 48, 0.4)',
-  },
-  badge: {
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  badgeText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  badgePrimary: {
-    backgroundColor: 'rgba(0, 122, 255, 0.7)',
-  },
-  badgeSuccess: {
-      backgroundColor: 'rgba(52, 199, 89, 0.7)',
-  },
-  badgeWarning: {
-      backgroundColor: 'rgba(255, 149, 0, 0.7)',
-  },
-  progressBarContainer: {
-      height: 10,
-      backgroundColor: 'rgba(255, 255, 255, 0.1)',
-      borderRadius: 5,
-      overflow: 'hidden',
-  },
-  progressBarFill: {
-      height: '100%',
-      width: '60%',
-      backgroundColor: '#007AFF',
-      borderRadius: 5,
-  },
+  image: {
+      width: '100%',
+      height: 200,
+      borderRadius: 16,
+  }
 });
 
 export default DesignSpecScreen;
