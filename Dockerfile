@@ -37,7 +37,7 @@ RUN npm run build
 
 # ── Stage 3: Production image ──
 FROM node:22-slim AS production
-ARG DISTRO_ARCH
+ARG DISTRO_ARCH=amd64
 WORKDIR /app
 
 # Install system dependencies for discord.js voice (opus, sodium) and Puppeteer (chromium)
