@@ -67,7 +67,7 @@ export default function Page() {
           <FlagHeading />
           <View style={styles.subtitleContainer}>
             <TypewriterText
-              text="Get help. Fast."
+              text="As Soon As Possible"
               onComplete={() => {
                 if (isMobileDevice || DEBUG_SHOW_DIVE_IN) {
                   setShowDiveIn(true);
@@ -83,6 +83,7 @@ export default function Page() {
               label="DIVE IN"
               onPress={() => setShowClientLogin(true)}
             />
+            <BouncingArrow />
           </View>
         )}
       </View>

@@ -187,6 +187,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: FONTS.regular,
+    fontWeight: '700',
     fontSize: 18,
     color: 'rgba(255, 255, 255, 0.95)',
     letterSpacing: 2,
