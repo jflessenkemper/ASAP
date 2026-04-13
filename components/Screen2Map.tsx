@@ -520,22 +520,7 @@ export default function Screen2Map({ location, zoom = 11, tilt = 0, interactive 
         />
       )}
 
-      {!mapReady && (
-        <div style={{
-          position: 'absolute' as const,
-          inset: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'linear-gradient(160deg, rgba(7,16,29,0.9), rgba(13,27,44,0.85))',
-          color: 'rgba(220,232,245,0.9)',
-          fontFamily: 'Jost, sans-serif',
-          fontSize: 14,
-          letterSpacing: 0.2,
-        }}>
-          {mapStatus}
-        </div>
-      )}
+
     </div>
   );
 }
