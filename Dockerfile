@@ -1,5 +1,5 @@
 # ── Stage 1: Build Expo web frontend ──
-FROM node:22-slim AS frontend
+FROM node:18-slim AS frontend
 WORKDIR /app
 
 # Client-side env vars baked into JS bundle at build time
@@ -15,7 +15,7 @@ COPY . .
 RUN npx expo export --platform web
 
 # ── Stage 2: Build Express server ──
-FROM node:22-slim AS server
+FROM node:18-slim AS server
 WORKDIR /app/server
 
 # Set dummy DB_HOST and DB_PORT to prevent build-time DB connection issues
@@ -36,7 +36,7 @@ COPY server/ .
 RUN npm run build
 
 # ── Stage 3: Production image ──
-FROM node:22-slim AS production
+FROM node:18-slim AS production
 ARG DISTRO_ARCH
 WORKDIR /app
 
@@ -54,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     fonts-noto-color-emoji \
     fonts-liberation \
-
+    && rm -rf /var/lib/apt/lists/*
 
 # Set architecture for specific native modules, if needed
 RUN case "${DISTRO_ARCH}" in \
