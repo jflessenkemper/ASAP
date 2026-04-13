@@ -44,7 +44,7 @@ WORKDIR /app
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends debian-archive-keyring
 RUN echo "deb http://deb.debian.org/debian unstable main" > /etc/apt/sources.list.d/unstable.list
-RUN echo 'APT::Default-Release "stable";' > /etc/apt/apt.conf.d/10defaultrelease
+RUN echo 'APT::Default-Release "bookworm";' > /etc/apt/apt.conf.d/10defaultrelease
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     python3 \
