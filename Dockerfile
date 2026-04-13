@@ -82,7 +82,7 @@ COPY server/package.json server/package-lock.json ./server/
 COPY public ./public
 
 # Copy database migration SQL files (needed at runtime)
-COPY server/src/db/migrations ./server/src/db/migrations
+COPY server/src/db/migrations ./server/dist/db/migrations
 
 # Copy agent system prompt files (needed by Discord bot)
 COPY .github/agents/*.agent.md ./.github/agents/
