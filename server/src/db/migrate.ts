@@ -103,5 +103,11 @@ async function migrate() {
 
 migrate().catch((err) => {
   console.error('Migration failed:', err);
+  // In production, allow the server to start even if migrations fail
+  // (e.g. Cloud SQL instance unavailable). The frontend will still serve.
+  if (process.env.MIGRATION_FAIL_MODE === 'warn') {
+    console.warn('⚠ MIGRATION_FAIL_MODE=warn — continuing despite migration failure');
+    process.exit(0);
+  }
   process.exit(1);
 });
