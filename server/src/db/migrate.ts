@@ -5,12 +5,13 @@ import path from 'path';
 import pool from './pool';
 
 const TABLE_EXPECTATIONS_BY_MIGRATION: Record<string, string[]> = {
-  '001_initial.sql': ['clients', 'employees', 'sessions'],
+  // '001_initial.sql' tables (clients/employees/sessions) were dropped
+  // by migration 020 — drift is expected, do not assert on them.
   '003_agent_memory.sql': ['agent_memory'],
   '015_agent_activity_log.sql': ['agent_activity_log'],
 };
 
-const REQUIRED_RUNTIME_TABLES = ['sessions', 'agent_memory', 'agent_activity_log'];
+const REQUIRED_RUNTIME_TABLES = ['agent_memory', 'agent_activity_log'];
 
 async function getMissingTables(tables: string[]): Promise<string[]> {
   const missing: string[] = [];
